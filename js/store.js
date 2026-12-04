@@ -1,0 +1,154 @@
+/* طبقة البيانات: Firebase عند ضبط config.js، ووضع تجريبي محلي (يتزامن بين تبويبات المتصفح) عند عدم ضبطه */
+window.STORE = (() => {
+  const CFG = window.RADAR_FIREBASE || {};
+  const demo = !CFG.apiKey || /^ضع|^PUT/.test(CFG.apiKey);
+  const OFF = Object.keys(SCHOOL.roles).filter(k => SCHOOL.roles[k].crit);
+  let cb = {}, user = null;
+  const emit = (k, v) => cb[k] && cb[k](v);
+
+  /* ================= الوضع التجريبي ================= */
+  const D = {
+    key: 'rk.demo.' + SCHOOL.id, bc: null,
+    load() { try { return JSON.parse(localStorage.getItem(this.key)) || {} } catch (e) { return {} } },
+    data() { const d = this.load(); d.alerts ||= {}; d.acks ||= {}; d.evac ||= {}; d.roll ||= {}; d.roster ||= DEMO_ROSTER; return d; },
+    put(d) { localStorage.setItem(this.key, JSON.stringify(d)); this.push(d); try { this.bc && this.bc.postMessage(1) } catch (e) { } },
+    push(d = this.data()) {
+      emit('alerts', Object.entries(d.alerts).map(([id, a]) => ({ id, ...a })).sort((a, b) => b.at - a.at));
+      emit('acks', d.acks);
+      const ev = Object.entries(d.evac).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.at - a.at);
+      emit('evac', ev);
+      const act = ev.find(e => e.st === 'active');
+      emit('roll', act ? Object.values(d.roll).filter(r => r.e === act.id) : []);
+      emit('roster', d.roster);
+    }
+  };
+  const DEMO_ROSTER = [{ n: 'منسوب تجريبي 1', r: 'معلم' }, { n: 'منسوب تجريبي 2', r: 'معلم' }, { n: 'منسوب تجريبي 3', r: 'مساعد إداري' }];
+  const uidDemo = () => { let u = sessionStorage.getItem('rk.uid'); if (!u) { u = 'd' + Math.random().toString(36).slice(2, 9); sessionStorage.setItem('rk.uid', u) } return u };
+  const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  /* ================= Firebase ================= */
+  let fb = null, unsub = [];
+  async function loadFB() {
+    const V = '10.12.2', B = `https://www.gstatic.com/firebasejs/${V}/`;
+    const [app, auth, fs] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
+    const a = app.initializeApp(CFG);
+    fb = { auth: auth.getAuth(a), db: fs.getFirestore(a), A: auth, F: fs };
+    return fb;
+  }
+  const col = n => fb.F.collection(fb.db, n);
+  const doc = (n, i) => fb.F.doc(fb.db, n, i);
+
+  function listen() {
+    unsub.forEach(u => u()); unsub = [];
+    const { F } = fb;
+    unsub.push(F.onSnapshot(F.query(col('alerts'), F.orderBy('at', 'desc'), F.limit(80)),
+      s => emit('alerts', s.docs.map(d => ({ id: d.id, ...d.data() }))), e => emit('error', e)));
+    unsub.push(F.onSnapshot(col('acks'), s => { const m = {}; s.docs.forEach(d => m[d.id] = d.data()); emit('acks', m) }));
+    let rollU = null;
+    unsub.push(F.onSnapshot(F.query(col('evac'), F.orderBy('at', 'desc'), F.limit(30)), s => {
+      const ev = s.docs.map(d => ({ id: d.id, ...d.data() })); emit('evac', ev);
+      const act = ev.find(e => e.st === 'active');
+      rollU && rollU(); rollU = null;
+      if (act) rollU = F.onSnapshot(F.query(col('roll'), F.where('e', '==', act.id)), r => emit('roll', r.docs.map(d => d.data())));
+      else emit('roll', []);
+    }));
+    unsub.push(() => rollU && rollU());
+    unsub.push(F.onSnapshot(doc('meta', 'roster'), s => emit('roster', (s.exists() && s.data().list) || [])));
+    unsub.push(F.onSnapshot(doc('meta', 'roster'), { includeMetadataChanges: true }, s => emit('conn', !s.metadata.fromCache)));
+  }
+
+  async function identify(u) {
+    const { F } = fb;
+    if (!u) { user = null; unsub.forEach(x => x()); unsub = []; emit('auth', null); return; }
+    if (u.isAnonymous) {
+      const m = await F.getDoc(doc('members', u.uid)).catch(() => null);
+      if (!m || !m.exists()) { user = { uid: u.uid, pos: 'staff', name: '', pending: true }; emit('auth', user); return; }
+      user = { uid: u.uid, pos: m.data().d ? 'display' : 'staff', name: m.data().name || '' };
+    } else {
+      const em = (u.email || '').toLowerCase();
+      const o = await F.getDoc(doc('officials', em)).catch(() => null);
+      if (!o || !o.exists() || !SCHOOL.roles[o.data().pos]) { emit('denied', em); await fb.A.signOut(fb.auth); return; }
+      const pos = o.data().pos;
+      user = { uid: u.uid, pos, name: SCHOOL.roles[pos].n, email: em, official: true };
+    }
+    listen(); emit('auth', user);
+  }
+
+  return {
+    demo, OFF,
+    get user() { return user },
+    async init(callbacks) {
+      cb = callbacks;
+      if (demo) {
+        try { D.bc = new BroadcastChannel(D.key); D.bc.onmessage = () => D.push(); } catch (e) { }
+        window.addEventListener('storage', e => e.key === D.key && D.push());
+        const s = JSON.parse(sessionStorage.getItem('rk.user') || 'null');
+        user = s; emit('auth', user); emit('conn', true); D.push(); return;
+      }
+      await loadFB();
+      fb.A.onAuthStateChanged(fb.auth, u => identify(u));
+    },
+    /* ---- الدخول ---- */
+    async demoLogin(pos, name, display) {
+      user = { uid: uidDemo(), pos: display ? 'display' : pos, name: name || SCHOOL.roles[pos].n || 'منسوب', official: !!SCHOOL.roles[pos].crit };
+      sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); D.push();
+    },
+    async staffJoin(code, display) {
+      const { A, F } = fb;
+      const c = await A.signInAnonymously(fb.auth);
+      await F.setDoc(doc('members', c.user.uid), { k: String(code).trim(), name: '', d: !!display, at: Date.now() });
+      await identify(c.user);
+    },
+    async setName(name) {
+      if (demo) { user.name = name; sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); return; }
+      const { F } = fb; const m = await F.getDoc(doc('members', user.uid));
+      await F.setDoc(doc('members', user.uid), { ...m.data(), name });
+      user.name = name; user.pending = false; emit('auth', user);
+    },
+    async officialIn(email, pw) { await fb.A.signInWithEmailAndPassword(fb.auth, email.trim(), pw); },
+    async resetPw(email) { await fb.A.sendPasswordResetEmail(fb.auth, email.trim()); },
+    async signOut() {
+      if (demo) { sessionStorage.removeItem('rk.user'); user = null; emit('auth', null); return; }
+      await fb.A.signOut(fb.auth);
+    },
+    /* ---- البلاغات ---- */
+    async createAlert(a) {
+      const rec = { ...a, by: user.uid, byPos: user.pos, byName: (user.name || '').slice(0, 40), at: Date.now(), st: 'new', hist: [{ s: 'new', t: Date.now(), n: (user.name || '').slice(0, 40) }] };
+      if (demo) { const d = D.data(); d.alerts[id()] = rec; D.put(d); return; }
+      await fb.F.addDoc(col('alerts'), rec);
+    },
+    async updateAlert(aid, patch, a) {
+      const hist = [...(a.hist || []), { s: patch.st || a.st, t: Date.now(), n: (user.name || '').slice(0, 40), x: patch.resp || patch.why || '' }].slice(-30);
+      const p = { ...patch, hist, upd: Date.now() };
+      if (demo) { const d = D.data(); Object.assign(d.alerts[aid], p); D.put(d); return; }
+      await fb.F.updateDoc(doc('alerts', aid), p);
+    },
+    async ack(aid) {
+      if (demo) { const d = D.data(); d.acks[user.uid] ||= { m: {}, pos: user.pos }; d.acks[user.uid].m[aid] = Date.now(); D.put(d); return; }
+      const { F } = fb;
+      await F.setDoc(doc('acks', user.uid), { m: { [aid]: Date.now() }, pos: user.pos }, { merge: true });
+    },
+    /* ---- الإخلاء والحصر ---- */
+    async startEvac({ alertId = '', drill = false, total }) {
+      const rec = { alertId, drill, total, st: 'active', at: Date.now(), by: user.uid, byName: user.name || '' };
+      if (demo) { const d = D.data(); const k = id(); d.evac[k] = rec; D.put(d); return k; }
+      const r = await fb.F.addDoc(col('evac'), rec); return r.id;
+    },
+    async finishEvac(eid, sum) {
+      const p = { st: 'done', end: Date.now(), ...sum, closedBy: user.name || '' };
+      if (demo) { const d = D.data(); Object.assign(d.evac[eid], p); D.put(d); return; }
+      await fb.F.updateDoc(doc('evac', eid), p);
+    },
+    async report(eid, z, n, m, note, ab) {
+      const rec = { e: eid, z, n: +n || 0, m: +m || 0, a: +ab || 0, note: (note || '').slice(0, 80), by: user.uid, byName: (user.name || '').slice(0, 40), at: Date.now() };
+      if (demo) { const d = D.data(); d.roll[eid + '_' + z] = rec; D.put(d); return; }
+      await fb.F.setDoc(doc('roll', eid + '_' + z), rec);
+    },
+    /* ---- قائمة المنسوبين (مدير النظام) ---- */
+    async saveRoster(list) {
+      if (demo) { const d = D.data(); d.roster = list; D.put(d); return; }
+      await fb.F.setDoc(doc('meta', 'roster'), { list, at: Date.now() });
+    },
+    resetDemo() { if (demo) { localStorage.removeItem(D.key); D.push(); } }
+  };
+})();

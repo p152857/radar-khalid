@@ -1,0 +1,552 @@
+/* رادار المخاطر — واجهة التطبيق */
+(() => {
+const S = SCHOOL, H = HZ, A = AUDIO, ST = STORE;
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ROLE = k => S.roles[k] || S.roles.staff;
+const isTV = () => location.hash === '#tv' || (ST.user && ST.user.pos === 'display');
+
+/* ---------- المواقع ---------- */
+const ZONES = {}; S.floors.forEach(f => f.z.forEach(z => { z.f = f; ZONES[z.c] = z; }));
+/* فصول الحصر عند الإخلاء: الفصول ذات الشُّعب الدراسية مرتبة حسب الصف */
+const GRADE = ['الرابع', 'الخامس', 'السادس'];
+const CLASSES = Object.values(ZONES).filter(z => z.g).sort((a, b) => GRADE.indexOf(a.n.split(' ')[0]) - GRADE.indexOf(b.n.split(' ')[0]) || a.n.localeCompare(b.n, 'ar'));
+const zName = c => { const z = ZONES[c]; return z ? `${z.n} · ${z.f.n}` : 'موقع غير محدد'; };
+
+/* ---------- أيقونات ---------- */
+const IC = {
+  5: '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="currentColor"/><path d="M12 7v6M12 16.5v.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+  4: '<path d="M12 2l11 19H1z" fill="currentColor"/><path d="M12 9v5M12 17.3v.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+  3: '<path d="M12 1l11 11-11 11L1 12z" fill="currentColor"/><path d="M12 7v6M12 16.3v.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+  2: '<circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 11v6M12 7.3v.2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
+  1: '<circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  0: '<circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8 12h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>'
+};
+const ico = (l, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24">${IC[l]}</svg>`;
+const NI = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  evac: '<path d="M13 4a2 2 0 1 1 0 .1M10 21l2-6 3 3v4M7 12l3-4 4 1 3 3M12 9l-2 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  more: '<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
+  drill: '<circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2M10 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
+};
+const ni = (k, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24">${NI[k]}</svg>`;
+const MARK = `<svg class="mk" viewBox="0 0 60 60"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DD6D0"/><stop offset="1" stop-color="#2C7BE5"/></linearGradient></defs>
+<rect width="60" height="60" rx="16" fill="#0E1A33" stroke="#23365C"/><circle cx="30" cy="30" r="20" fill="none" stroke="url(#mg)" stroke-width="2.4"/><circle cx="30" cy="30" r="11" fill="none" stroke="url(#mg)" stroke-width="1.6" opacity=".7"/>
+<path d="M30 30L47 19A20 20 0 0 1 50 30z" fill="url(#mg)" opacity=".45"/><path d="M30 30L47 19" stroke="#3DD6D0" stroke-width="2.6" stroke-linecap="round"/><circle cx="30" cy="30" r="3.4" fill="#3DD6D0"/><circle cx="41" cy="38" r="3" fill="#F76B15"/></svg>`;
+
+/* ---------- أدوات الوقت ---------- */
+const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); if (s < 60) return 'الآن'; if (s < 3600) return `منذ ${Math.floor(s / 60)} د`; if (s < 86400) return `منذ ${Math.floor(s / 3600)} س`; return new Date(t).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' }); };
+const clock = t => new Date(t).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+
+/* ---------- الحالة ---------- */
+let alerts = [], acks = {}, evacs = [], roll = [], roster = [], online = true;
+let view = 'home', floor = S.floors[0].id, selZone = null, seen = new Set(), booted = false, lastEsc = {}, evacTimer = null, evacSeen = null;
+const me = () => ST.user, role = () => ROLE(me() && me().pos);
+const live = () => alerts.filter(a => H.LIVE(a.st));
+const activeEvac = () => evacs.find(e => e.st === 'active');
+function threat() {
+  if (!online) return { l: 0, n: 0 };
+  const lv = live(); if (!lv.length) return { l: 1, n: 0 };
+  return { l: Math.max(...lv.map(a => a.l)), n: lv.length };
+}
+const zoneLevel = c => { const l = live().filter(a => a.z === c); return l.length ? Math.max(...l.map(a => a.l)) : 0; };
+const officialAcked = a => a.st !== 'new' || Object.values(acks).some(k => k && k.m && k.m[a.id] && ST.OFF.includes(k.pos));
+const myAck = a => !!(acks[me().uid] && acks[me().uid].m && acks[me().uid].m[a.id]);
+
+/* ================= الدخول ================= */
+function renderLogin() {
+  const L = $('#login'); L.classList.remove('hide'); $('#app').classList.add('hide'); $('#tv').classList.add('hide');
+  const u = me();
+  if (u && u.pos === 'staff' && !u.name) return renderNamePick();
+  const demo = ST.demo;
+  L.innerHTML = `<div class="lg-card">
+  <div class="brand">${MARK}<div><b>رادار المخاطر</b><small>${esc(S.name)} · ${esc(S.city)}</small></div></div>
+  <div class="seg" id="lgSeg"><button data-m="staff" class="on">منسوب المدرسة</button><button data-m="off">المسؤولون</button></div>
+  <div id="lgBody"></div>
+  <p class="note">${demo ? 'وضع العرض التجريبي: البيانات محفوظة في هذا المتصفح فقط، وتتزامن بين تبويباته لتجربة وصول التنبيهات لأكثر من جهاز.' : 'تصل التنبيهات لجميع الأجهزة المفتوحة على المنصة في اللحظة نفسها.'}</p></div>`;
+  const body = $('#lgBody'), seg = $('#lgSeg');
+  const draw = m => {
+    $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.m === m));
+    if (demo) {
+      const opts = Object.entries(S.roles).filter(([k]) => m === 'off' ? ROLE(k).crit : !ROLE(k).crit).map(([k, r]) => `<option value="${k}">${esc(r.t)}${r.n ? ' — ' + esc(r.n) : ''}</option>`).join('');
+      body.innerHTML = `<label class="fld"><span>الصفة (تجريبي)</span><select class="inp" id="dRole">${opts}</select></label>
+      <label class="fld ${m === 'off' ? 'hide' : ''}" id="dNameW"><span>الاسم</span><input class="inp" id="dName" placeholder="اسمك كما يظهر في البلاغ" maxlength="40"></label>
+      <button class="btn pri blk" id="dGo">دخول</button><div class="err" id="lgErr"></div>`;
+      $('#dRole').onchange = e => $('#dNameW').classList.toggle('hide', e.target.value !== 'staff');
+      $('#dGo').onclick = () => { A.arm(); const r = $('#dRole').value; ST.demoLogin(r, r === 'staff' ? ($('#dName').value.trim() || 'منسوب تجريبي') : '', r === 'display'); };
+      return;
+    }
+    if (m === 'staff') {
+      body.innerHTML = `<label class="fld"><span>رمز المدرسة</span><input class="inp" id="code" inputmode="numeric" placeholder="يزوّدك به منسق الأمن والسلامة" autocomplete="off"></label>
+      <button class="btn pri blk" id="go">متابعة</button><div class="err" id="lgErr"></div>`;
+      $('#go').onclick = async e => { const c = $('#code').value.trim(); if (!c) return; A.arm(); e.target.disabled = true;
+        try { await ST.staffJoin(c); } catch (x) { $('#lgErr').textContent = 'الرمز غير صحيح أو تعذّر الاتصال.'; e.target.disabled = false; } };
+    } else {
+      body.innerHTML = `<label class="fld"><span>البريد الإلكتروني</span><input class="inp" id="em" type="email" dir="ltr" autocomplete="username"></label>
+      <label class="fld"><span>كلمة المرور</span><input class="inp" id="pw" type="password" dir="ltr" autocomplete="current-password"></label>
+      <button class="btn pri blk" id="go">تسجيل الدخول</button>
+      <button class="btn blk" id="rs" style="margin-top:8px">نسيت كلمة المرور</button><div class="err" id="lgErr"></div>`;
+      $('#go').onclick = async e => { A.arm(); e.target.disabled = true;
+        try { await ST.officialIn($('#em').value, $('#pw').value); } catch (x) { $('#lgErr').textContent = 'بيانات الدخول غير صحيحة.'; e.target.disabled = false; } };
+      $('#rs').onclick = async () => { const v = $('#em').value; if (!v) return $('#lgErr').textContent = 'اكتب البريد أولًا.';
+        try { await ST.resetPw(v); $('#lgErr').textContent = 'أرسلنا رابط تعيين كلمة المرور إلى بريدك.'; } catch (x) { $('#lgErr').textContent = 'تعذّر الإرسال.'; } };
+    }
+  };
+  $$('button', seg).forEach(b => b.onclick = () => draw(b.dataset.m)); draw('staff');
+}
+function renderNamePick() {
+  const L = $('#login');
+  L.innerHTML = `<div class="lg-card"><div class="brand">${MARK}<div><b>اختر اسمك</b><small>${esc(S.name)}</small></div></div>
+  <input class="inp" id="nq" placeholder="ابحث عن اسمك" style="margin-bottom:10px">
+  <div class="names" id="nl"></div><div class="err" id="lgErr"></div>
+  <button class="btn blk" id="lo" style="margin-top:10px">رجوع</button></div>`;
+  const draw = () => { const q = $('#nq').value.trim();
+    const list = roster.filter(r => !q || r.n.includes(q));
+    $('#nl').innerHTML = list.length ? list.map(r => `<button data-n="${esc(r.n)}"><b>${esc(r.n)}</b><small>${esc(r.r || '')}</small></button>`).join('') : `<div class="empty">${roster.length ? 'لا يوجد اسم مطابق' : 'قائمة المنسوبين لم تُضف بعد — راجع مدير النظام'}</div>`;
+    $$('#nl button').forEach(b => b.onclick = () => ST.setName(b.dataset.n)); };
+  $('#nq').oninput = draw; draw(); $('#lo').onclick = () => ST.signOut();
+}
+
+/* ================= الهيكل ================= */
+function shell() {
+  $('#login').classList.add('hide');
+  if (isTV()) { $('#app').classList.add('hide'); return tvShell(); }
+  $('#tv').classList.add('hide'); $('#app').classList.remove('hide'); document.body.classList.remove('tv');
+  const u = me(), r = role();
+  $('#app').innerHTML = `<header class="top">${MARK}<div class="tt"><b>${esc(S.name)}</b><small>رادار المخاطر · ${esc(r.t)}${u.name && u.name !== r.n ? ' · ' + esc(u.name) : r.n ? ' · ' + esc(r.n) : ''}</small></div>
+   <span class="pill" id="thP"></span><span class="dot" id="conn" title="الاتصال"></span></header>
+   <nav class="tabs">${[['home', 'الموقف'], ['map', 'المخطط'], ['log', 'البلاغات'], ['evac', 'الإخلاء'], ['more', 'الإعدادات']].map(([k, t]) => `<button data-v="${k}">${ni(k === 'more' ? 'more' : k)}<span>${t}</span></button>`).join('')}</nav>
+   <main><div class="view" id="vw"></div></main>
+   <div class="fab">${r.crit ? '<button class="sos" id="sos">SOS</button>' : ''}${r.ro ? '' : `<button class="new" id="nw" aria-label="بلاغ جديد">${ni('plus', 30)}</button>`}</div>`;
+  $$('nav.tabs button').forEach(b => b.onclick = () => { A.play('tap'); go(b.dataset.v); });
+  $('#nw') && ($('#nw').onclick = () => openReport(selZone));
+  $('#sos') && ($('#sos').onclick = sos);
+  go(view);
+}
+function go(v) { view = v; $('.fab') && $('.fab').classList.toggle('hide', v === 'evac' || v === 'more'); $$('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); render(); $('main') && ($('main').scrollTop = 0); }
+function render() {
+  if (!me()) return; if (isTV()) return tvRender();
+  const th = threat(), L = H.L[th.l], P = $('#thP');
+  if (P) { P.style.setProperty('--c', L.c); P.innerHTML = `<i></i>${L.n}${th.n ? ' · ' + th.n : ''}`; }
+  $('#conn') && $('#conn').classList.toggle('off', !online);
+  const V = $('#vw'); if (!V) return;
+  ({ home: vHome, map: vMap, log: vLog, evac: vEvac, more: vMore })[view](V);
+}
+
+/* ---------- الرادار ---------- */
+function radarSVG(big) {
+  const lv = live(), th = threat(), c = H.L[th.l].c, R = 100;
+  const band = { F3: [18, 40], F2: [42, 62], G: [64, 84], S1: [86, 96], S2: [86, 96] };
+  const blips = {};
+  lv.forEach(a => { const z = ZONES[a.z]; if (!z) return; (blips[a.z] ||= { z, l: 0, n: 0 }); blips[a.z].l = Math.max(blips[a.z].l, a.l); blips[a.z].n++; });
+  const dots = Object.values(blips).map(({ z, l, n }) => {
+    let ang, r; const [r0, r1] = band[z.f.id] || [64, 84];
+    if (z.f.id[0] === 'S') { ang = -2.3 + (z.x - 50) / 500 * .6; r = (r0 + r1) / 2; }
+    else { const cx = z.x + z.w / 2, cy = z.y + z.h / 2, dx = cx - 342, dy = cy - 307; ang = Math.atan2(dy, dx); const d = Math.min(1, Math.hypot(dx, dy) / (z.f.id === 'G' ? 700 : 260)); r = r0 + (r1 - r0) * d; }
+    const x = R + r * Math.cos(ang), y = R + r * Math.sin(ang), s = 4 + Math.min(n, 4) * 1.5, col = H.L[l].c;
+    return `<g><circle cx="${x}" cy="${y}" r="${s * 2.4}" fill="${col}" opacity=".18"><animate attributeName="r" values="${s};${s * 3};${s}" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".45;0;.45" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="${s}" fill="${col}" stroke="#fff" stroke-width="1"/></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 200 200" class="rad"><defs><radialGradient id="rg${big ? 1 : 0}"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="#0C1528" stop-opacity="1"/></radialGradient>
+  <linearGradient id="sw${big ? 1 : 0}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="1" stop-color="${c}" stop-opacity=".55"/></linearGradient></defs>
+  <circle cx="100" cy="100" r="98" fill="url(#rg${big ? 1 : 0})" stroke="${c}" stroke-opacity=".6" stroke-width="1.5"/>
+  ${[40, 62, 84].map(r => `<circle cx="100" cy="100" r="${r}" fill="none" stroke="#2A3D63" stroke-width="1" stroke-dasharray="${r === 84 ? '0' : '3 3'}"/>`).join('')}
+  <path d="M100 2V198M2 100H198" stroke="#2A3D63" stroke-width=".8"/>
+  <g style="transform-origin:100px 100px;animation:spin 4s linear infinite"><path d="M100 100L198 100A98 98 0 0 0 169 31z" fill="url(#sw${big ? 1 : 0})" opacity=".8"/><path d="M100 100L198 100" stroke="${c}" stroke-width="1.6"/></g>
+  ${dots}<circle cx="100" cy="100" r="3" fill="${c}"/></svg>`;
+}
+const spinCSS = document.createElement('style'); spinCSS.textContent = '@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}'; document.head.appendChild(spinCSS);
+
+function alertCard(a, compact) {
+  const h = H.map[a.code] || { t: a.code }, L = H.L[a.l];
+  return `<button class="alrt ${H.LIVE(a.st) && a.l >= 4 && a.st === 'new' ? 'pulse' : ''}" style="--c:${L.c}" data-a="${a.id}">
+   <span class="ic">${ico(a.l)}</span><span style="flex:1;min-width:0"><b>${esc(h.t)}</b><small>${esc(zName(a.z))}${compact ? '' : ' · ' + esc(a.byName || '')} · ${ago(a.at)}</small></span>
+   <span class="st">${H.ST[a.st] || a.st}</span></button>`;
+}
+function bindCards(root) { $$('[data-a]', root).forEach(b => b.onclick = () => openAlert(b.dataset.a)); }
+
+/* ---------- الموقف ---------- */
+function vHome(V) {
+  const th = threat(), L = H.L[th.l], lv = live(), r = role(), ev = activeEvac();
+  const byL = [5, 4, 3, 2].map(l => [l, lv.filter(a => a.l === l).length]).filter(x => x[1]);
+  V.innerHTML = `${ev ? evBanner(ev) : ''}
+  <div class="grid g2"><div class="card threat" style="--c:${L.c}">${radarSVG()}<div><div class="lv">مستوى الخطر الحالي<b>${L.n}</b></div><div class="mute" style="font-weight:700">${th.n ? `${th.n} بلاغ قائم` : L.s}</div>
+   <div class="cnt">${byL.map(([l, n]) => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${n}</span>`).join('') || '<span><i style="background:var(--l1)"></i>لا بلاغات قائمة</span>'}</div></div></div>
+  <div class="card"><div class="qa">
+   ${r.ro ? '' : `<button id="qN">${ni('plus')}بلاغ جديد</button>`}
+   <button id="qM">${ni('map')}المخطط الحي</button>
+   ${r.close ? `<button id="qD">${ni('drill')}بدء تمرين إخلاء</button>` : ''}
+   <button id="qT">${ni('tv')}شاشة العرض</button></div></div></div>
+  <div class="h"><h2>البلاغات القائمة</h2><span class="mute" style="font-weight:700">${lv.length}</span></div>
+  <div id="lvL">${lv.length ? lv.map(a => alertCard(a)).join('') : '<div class="card empty">لا توجد بلاغات قائمة — المدرسة في وضع آمن</div>'}</div>`;
+  bindCards(V); bindEv(V);
+  $('#qN') && ($('#qN').onclick = () => openReport()); $('#qM').onclick = () => go('map');
+  $('#qD') && ($('#qD').onclick = () => startDrill()); $('#qT').onclick = () => { location.hash = '#tv'; };
+}
+
+/* ---------- المخطط ---------- */
+function planSVG(f, opts = {}) {
+  const ent = (f.ent || []).map(([x, y, d]) => { const rot = { u: 0, d: 180, l: -90, r: 90 }[d]; return `<g transform="translate(${x} ${y}) rotate(${rot})"><circle r="9" fill="#30A46C"/><path d="M0 -5L4.5 1H1.6V5H-1.6V1H-4.5Z" fill="#fff"/></g>`; }).join('');
+  const zs = f.z.map(z => {
+    const l = zoneLevel(z.c), cls = l >= 4 ? 'hot' : l ? 'warm' : '';
+    const cx = z.x + z.w / 2, cy = z.y + z.h / 2, fs = z.t === 'assembly' ? 22 : z.t === 'yard' && z.ring ? 14 : Math.min(12.5, Math.max(8.5, (z.r ? z.h : z.w) / (z.n.length * .62)));
+    const rx = z.ring ? 60 : z.t === 'assembly' ? 40 : 6;
+    const parts = (z.d || z.n).split('|'), longest = parts.reduce((m, p) => p.length > m.length ? p : m, '');
+    const fs2 = parts.length > 1 ? Math.min(12, Math.max(7, (z.r ? z.h : z.w) / (longest.length * .6))) : fs, lh = fs2 * 1.15;
+    const tx = parts.length > 1 ? parts.map((p, i) => `<tspan x="${cx}" y="${(cy - lh * (parts.length - 1) / 2 + i * lh).toFixed(1)}">${esc(p)}</tspan>`).join('') : esc(z.n);
+    const lbl = z.t === 'cor' ? '' : `<text x="${cx}" y="${z.ring ? z.y + 18 : cy}" font-size="${fs2}" text-anchor="middle" dominant-baseline="central"${z.r ? ` transform="rotate(-90 ${cx} ${cy})"` : ''}>${tx}</text>`;
+    return `<g class="z t-${z.t} ${cls} ${selZone === z.c ? 'sel' : ''}" data-z="${z.c}" style="--hc:${l ? H.L[l].c : 'transparent'}"><rect x="${z.x + 1}" y="${z.y + 1}" width="${z.w - 2}" height="${z.h - 2}" rx="${rx}"/>${lbl}</g>`;
+  });
+  /* الحلقات الخارجية أولًا ثم ما بداخلها */
+  zs.sort((a, b) => (b.includes('t-yard') || b.includes('t-cor')) - (a.includes('t-yard') || a.includes('t-cor')));
+  return `<svg viewBox="${f.vb}" font-family="Cairo">${f.id === 'G' ? '<rect x="10" y="10" width="1052" height="590" rx="14" fill="#0A1322" stroke="#22304D" stroke-dasharray="10 6"/>' : ''}${zs.join('')}${ent}</svg>`;
+}
+function vMap(V) {
+  const f = S.floors.find(x => x.id === floor);
+  V.innerHTML = `<div class="ftabs">${S.floors.map(x => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>
+  <div class="plan">${planSVG(f)}</div><p class="mute" style="font-size:13px;font-weight:700;margin-top:8px">اضغط على أي موقع لعرض حالته أو الإبلاغ عن خطر فيه. المواقع الوامضة فيها بلاغات قائمة بلون درجتها.</p>`;
+  $$('.ftabs button', V).forEach(b => b.onclick = () => { floor = b.dataset.f; render(); });
+  $$('.z', V).forEach(g => g.onclick = () => { selZone = g.dataset.z; zoneSheet(selZone); render(); });
+}
+function zoneSheet(c) {
+  const z = ZONES[c], lv = live().filter(a => a.z === c), r = role();
+  sheet(`<div class="sh-h"><h3>${esc(z.n)}</h3><span class="pill" style="--c:var(--acc)">${esc(z.c)}</span>${xBtn()}</div>
+  <p class="mute" style="font-weight:700;margin-bottom:12px">${esc(z.f.n)}</p>
+  ${lv.length ? lv.map(a => alertCard(a)).join('') : '<div class="card empty" style="margin-bottom:12px">لا توجد بلاغات قائمة في هذا الموقع</div>'}
+  ${r.ro ? '' : '<button class="btn pri blk" id="zr">إبلاغ عن خطر هنا</button>'}`, s => { bindCards(s); $('#zr', s) && ($('#zr', s).onclick = () => { closeSheet(); openReport(c); }); });
+}
+
+/* ---------- البلاغات ---------- */
+let logF = 'live';
+function vLog(V) {
+  const list = logF === 'live' ? live() : logF === 'mine' ? alerts.filter(a => a.by === me().uid) : alerts;
+  V.innerHTML = `<div class="chips" style="margin-bottom:14px">${[['live', 'القائمة'], ['all', 'الكل'], ['mine', 'بلاغاتي']].map(([k, t]) => `<button data-f="${k}" class="${logF === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  ${list.length ? list.map(a => alertCard(a)).join('') : '<div class="card empty">لا توجد بلاغات</div>'}`;
+  $$('.chips button', V).forEach(b => b.onclick = () => { logF = b.dataset.f; render(); }); bindCards(V);
+}
+
+/* ---------- نافذة سفلية ---------- */
+function xBtn() { return `<button class="x" data-x>${ni('x', 18)}</button>`; }
+function sheet(html, after) { closeSheet(); const d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = `<div class="in">${html}</div>`; d.onclick = e => { if (e.target === d || e.target.closest('[data-x]')) closeSheet(); }; document.body.appendChild(d); after && after(d); return d; }
+function closeSheet() { $$('.sheet').forEach(s => s.remove()); }
+function toast(t, c, ms = 4500) { const d = document.createElement('div'); d.className = 'toast'; d.style.setProperty('--c', c || 'var(--acc)'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
+
+/* ---------- إنشاء بلاغ ---------- */
+function openReport(zc, preset) {
+  const r = role(); let z = zc || null, hz = preset || null, lf = 0, q = '';
+  const s = sheet('', () => { }), box = $('.in', s);
+  const draw = () => {
+    const pick = !z;
+    box.innerHTML = `<div class="sh-h"><h3>بلاغ جديد</h3>${xBtn()}</div>
+    <button class="locb" id="loc">${ni('map', 20)}<b>${z ? esc(zName(z)) : 'اختر موقع الخطر'}</b><span class="mute" style="font-size:12.5px;font-weight:800">${z ? 'تغيير' : ''}</span></button>
+    ${pick ? `<input class="inp" id="zq" placeholder="ابحث باسم الموقع أو رمزه (مثال: فصل 204)" style="margin-bottom:8px"><div class="names hide" id="zl" style="margin-bottom:10px;max-height:220px"></div><div class="ftabs" id="rf">${S.floors.map(x => `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" id="rp" style="margin-bottom:12px">${planSVG(S.floors.find(x => x.id === floor))}</div>` : `
+    <input class="inp" id="hq" placeholder="ابحث عن نوع الخطر" value="${esc(q)}">
+    <div class="lvf">${[0, 5, 4, 3, 2].map(l => `<button data-l="${l}" class="${lf === l ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'var(--acc)'}">${l ? H.L[l].n : 'الكل'}</button>`).join('')}</div>
+    ${r.crit ? '' : '<div class="lock">البلاغات المرتفعة والحرجة للمسؤولين فقط — أبلغ أقرب مسؤول فورًا إن كان الخطر كبيرًا.</div>'}
+    <div class="hzl" id="hl"></div>
+    <label class="fld" style="margin-top:12px"><span>ملاحظة (اختياري)</span><input class="inp" id="nt" maxlength="120" placeholder="تفاصيل تساعد الفريق"></label>
+    <button class="btn pri blk" id="sd" ${hz ? '' : 'disabled'}>إرسال البلاغ${hz ? ' · ' + esc(H.map[hz].t) : ''}</button>`}`;
+    $('[data-x]', box).onclick = closeSheet;
+    $('#loc', box).onclick = () => { z = null; draw(); };
+    if (pick) {
+      $$('#rf button', box).forEach(b => b.onclick = () => { floor = b.dataset.f; draw(); });
+      $$('#rp .z', box).forEach(g => g.onclick = () => { z = g.dataset.z; draw(); });
+      $('#zq', box).oninput = e => { const v = e.target.value.trim(), zl = $('#zl', box);
+        const m = v ? Object.values(ZONES).filter(x => x.t !== 'cor' && (x.n.includes(v) || x.c.toLowerCase().includes(v.toLowerCase()))).slice(0, 30) : [];
+        zl.classList.toggle('hide', !v); zl.innerHTML = m.map(x => `<button data-z="${x.c}"><b>${esc(x.n)}</b><small>${esc(x.f.n)}</small></button>`).join('') || '<div class="empty">لا نتائج</div>';
+        $$('button', zl).forEach(b => b.onclick = () => { z = b.dataset.z; draw(); }); };
+      return;
+    }
+    const drawList = () => {
+      const list = H.list.filter(h => h.code !== 'SOS' && (!lf || h.l === lf) && (!q || h.t.includes(q)));
+      $('#hl', box).innerHTML = list.map(h => `<button class="hz ${hz === h.code ? 'on' : ''}" data-h="${h.code}" style="--c:${H.L[h.l].c}" ${h.l >= 4 && !r.crit ? 'disabled' : ''}><b>${esc(h.t)}</b><small>${H.L[h.l].n}</small></button>`).join('') || '<div class="empty">لا نتائج</div>';
+      $$('#hl .hz', box).forEach(b => b.onclick = () => { hz = b.dataset.h; A.play('tap'); const sd = $('#sd', box); sd.disabled = false; sd.textContent = 'إرسال البلاغ · ' + H.map[hz].t; $$('#hl .hz', box).forEach(x => x.classList.toggle('on', x === b)); });
+    };
+    $('#hq', box).oninput = e => { q = e.target.value.trim(); drawList(); };
+    $$('.lvf button', box).forEach(b => b.onclick = () => { lf = +b.dataset.l; $$('.lvf button', box).forEach(x => x.classList.toggle('on', x === b)); drawList(); });
+    drawList();
+    $('#sd', box).onclick = async e => {
+      if (!hz) return; e.target.disabled = true; const h = H.map[hz];
+      try { await ST.createAlert({ code: hz, l: h.l, z, note: $('#nt', box).value.trim().slice(0, 120) }); closeSheet(); toast('أُرسل البلاغ إلى جميع الأجهزة', H.L[h.l].c); }
+      catch (x) { e.target.disabled = false; toast('تعذّر الإرسال — تحقق من الاتصال', 'var(--l5)'); }
+    };
+  };
+  draw();
+}
+function sos() {
+  sheet(`<div class="sh-h"><h3>نداء استغاثة</h3>${xBtn()}</div><p style="font-weight:700;margin-bottom:12px">يصل نداء الاستغاثة لجميع الأجهزة بأعلى درجة. اختر موقعك:</p>
+  <div class="ftabs" id="sf">${S.floors.map(x => `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" id="sp">${planSVG(S.floors.find(x => x.id === floor))}</div>`, s => {
+    $$('#sf button', s).forEach(b => b.onclick = () => { floor = b.dataset.f; sos(); });
+    $$('#sp .z', s).forEach(g => g.onclick = async () => { closeSheet(); try { await ST.createAlert({ code: 'SOS', l: 5, z: g.dataset.z, note: '' }); toast('أُرسل نداء الاستغاثة', 'var(--l5)'); } catch (e) { toast('تعذّر الإرسال', 'var(--l5)'); } });
+  });
+}
+
+/* ---------- تفاصيل البلاغ وإدارته ---------- */
+function openAlert(id) {
+  const a = alerts.find(x => x.id === id); if (!a) return;
+  const h = H.map[a.code] || { t: a.code }, L = H.L[a.l], r = role(), liveA = H.LIVE(a.st);
+  const ackN = Object.values(acks).filter(k => k && k.m && k.m[a.id]).length;
+  const acts = [];
+  if (liveA && !myAck(a) && !r.ro) acts.push(`<button class="btn blk" data-do="ack">استلمت البلاغ</button>`);
+  if (liveA && r.close) {
+    if (a.st === 'new') acts.push(`<button class="btn blk" data-do="verify">بدء التحقق</button>`);
+    if (['new', 'verify'].includes(a.st)) acts.push(`<div class="fld" style="margin:6px 0 0"><span>تأكيد البلاغ واختيار الاستجابة</span><div class="chips">${H.RESP.map(x => `<button data-resp="${x}">${x}</button>`).join('')}</div></div>`);
+    if (a.st === 'active') acts.push(`<button class="btn blk" data-do="handle">مباشرة المعالجة</button>`);
+    if (['active', 'handle'].includes(a.st)) acts.push(`<button class="btn blk" data-do="watch">تحت المراقبة</button>`);
+    if (['active', 'handle', 'watch'].includes(a.st)) acts.push(`<button class="btn grn blk" data-do="closed">إغلاق البلاغ — انتهت الحالة</button>`);
+    acts.push(`<div class="fld" style="margin:6px 0 0"><span>إلغاء البلاغ</span><div class="chips">${H.CANCEL.map(x => `<button data-why="${x}">${x}</button>`).join('')}</div></div>`);
+  }
+  sheet(`<div class="sh-h" style="--c:${L.c}"><span class="ic" style="color:${L.c}">${ico(a.l, 30)}</span><h3>${esc(h.t)}</h3>${xBtn()}</div>
+  <div class="cnt" style="margin:0 0 12px"><span style="color:${L.c}">${L.n}</span><span>${H.ST[a.st]}</span>${a.resp ? `<span>${esc(a.resp)}</span>` : ''}<span>استلمه ${ackN}</span></div>
+  <div class="card" style="margin-bottom:12px"><b>${esc(zName(a.z))}</b><div class="mute" style="font-weight:600;font-size:13.5px">بلّغ: ${esc(a.byName || '—')} · ${clock(a.at)} · ${ago(a.at)}</div>${a.note ? `<div style="margin-top:6px;font-weight:700">${esc(a.note)}</div>` : ''}</div>
+  <div style="display:grid;gap:8px">${acts.join('')}<button class="btn blk" data-do="map">عرض على المخطط</button></div>
+  <div class="h"><h2>سجل الإجراءات</h2></div><div class="tl">${(a.hist || []).map(x => `<div><b>${H.ST[x.s] || x.s}</b>${x.x ? ' · ' + esc(x.x) : ''}<br><small>${esc(x.n || '')} · ${clock(x.t)}</small></div>`).join('')}</div>`, s => {
+    $$('[data-do]', s).forEach(b => b.onclick = async () => {
+      const d = b.dataset.do;
+      if (d === 'map') { closeSheet(); const z = ZONES[a.z]; if (z) { floor = z.f.id; selZone = z.c; } return go('map'); }
+      b.disabled = true;
+      try {
+        if (d === 'ack') { await ST.ack(a.id); A.play('ack'); }
+        else { await ST.updateAlert(a.id, d === 'closed' ? { st: 'closed', closedAt: Date.now() } : { st: d }, a); }
+        closeSheet();
+      } catch (x) { b.disabled = false; toast('تعذّر تنفيذ الإجراء', 'var(--l5)'); }
+    });
+    $$('[data-resp]', s).forEach(b => b.onclick = async () => {
+      const resp = b.dataset.resp;
+      try {
+        await ST.updateAlert(a.id, { st: 'active', resp }, a);
+        if (resp === 'إخلاء خارجي' && !activeEvac()) await ST.startEvac({ alertId: a.id, drill: false, total: CLASSES.length });
+        closeSheet();
+      } catch (x) { toast('تعذّر التأكيد', 'var(--l5)'); }
+    });
+    $$('[data-why]', s).forEach(b => b.onclick = async () => { try { await ST.updateAlert(a.id, { st: 'cancel', why: b.dataset.why }, a); closeSheet(); } catch (x) { toast('تعذّر الإلغاء', 'var(--l5)'); } });
+  });
+}
+
+/* ---------- تنبيه ملء الشاشة ---------- */
+let ovQ = [];
+function showOv(a) {
+  if (!a || $('#ov')) { a && ovQ.push(a); return; }
+  const h = H.map[a.code] || { t: a.code }, L = H.L[a.l], r = role();
+  const d = document.createElement('div'); d.id = 'ov'; d.style.setProperty('--c', L.c);
+  d.innerHTML = `<div class="box"><div class="big">${ico(a.l, 50).replace('currentColor', '#fff').replace(/stroke="#fff"/g, `stroke="${L.c}"`)}</div><div class="lvn">${a.code === 'SOS' ? 'نداء استغاثة' : 'بلاغ ' + L.n}</div>
+  <h2>${esc(h.t)}</h2><div class="loc">${esc(zName(a.z))}</div><div class="by">${esc(a.byName || '')} · ${clock(a.at)}</div>${a.note ? `<div style="margin-top:8px;font-weight:700">${esc(a.note)}</div>` : ''}
+  <div class="acts">${r.ro ? '' : '<button class="btn pri blk" data-k="ack">استلمت</button>'}<button class="btn blk" data-k="open">التفاصيل والإجراءات</button><button class="btn blk" data-k="x">إغلاق</button></div></div>`;
+  document.body.appendChild(d);
+  const done = () => { d.remove(); const n = ovQ.shift(); n && showOv(n); };
+  $$('[data-k]', d).forEach(b => b.onclick = async () => { const k = b.dataset.k; done();
+    if (k === 'ack') { try { await ST.ack(a.id); A.play('ack'); } catch (e) { } }
+    if (k === 'open') openAlert(a.id); });
+}
+function announce(a) {
+  const h = H.map[a.code] || { t: a.code }, z = ZONES[a.z];
+  const txt = a.code === 'SOS' ? `نداء استغاثة في ${z ? z.n + '، ' + z.f.n : 'موقع غير محدد'}.` : H.VOICE[Math.max(2, a.l)](h.t, z ? `${z.n}، ${z.f.n}` : 'موقع غير محدد');
+  A.alert(a.l, txt);
+}
+
+/* ---------- رصد التغييرات: تنبيه، إغلاق، إخلاء ---------- */
+let prevSt = {};
+function detect() {
+  if (!booted) { alerts.forEach(a => { seen.add(a.id); prevSt[a.id] = a.st; }); booted = true; return; }
+  alerts.forEach(a => {
+    if (!seen.has(a.id)) {
+      seen.add(a.id); prevSt[a.id] = a.st;
+      if (H.LIVE(a.st) && Date.now() - a.at < 10 * 60e3) { announce(a); if (a.by !== me().uid || a.l >= 4) showOv(a); else toast('أُرسل بلاغك', H.L[a.l].c); }
+    } else if (prevSt[a.id] !== a.st) {
+      const was = prevSt[a.id]; prevSt[a.id] = a.st;
+      if (a.st === 'closed') { A.play('done'); A.say(H.VOICE.closed, 1500); toast('أُغلق بلاغ: ' + (H.map[a.code] || {}).t, 'var(--l1)'); }
+      else if (a.st === 'active' && was !== 'active') { A.play(a.l); toast(`تأكيد البلاغ · ${a.resp || ''}`, H.L[a.l].c); }
+    }
+  });
+}
+
+/* ---------- التصعيد: إعادة التنبيه للمسؤولين حتى الاستلام ---------- */
+const ESC_MS = () => ST.demo ? 40e3 : 120e3;
+setInterval(() => {
+  if (!me() || !role().crit) return;
+  live().filter(a => a.l >= 3 && !officialAcked(a)).forEach(a => {
+    const age = Date.now() - a.at, last = lastEsc[a.id] || a.at;
+    if (age > ESC_MS() && Date.now() - last > ESC_MS()) {
+      lastEsc[a.id] = Date.now(); const h = H.map[a.code] || { t: a.code }, z = ZONES[a.z];
+      const d = A.play('esc'); A.say(H.VOICE.esc(h.t, z ? z.n : ''), d + 200);
+      toast(`تذكير: بلاغ لم يُستلم منذ ${Math.floor(age / 60e3)} د — ${h.t}`, H.L[a.l].c, 8000);
+    }
+  });
+}, 10e3);
+
+/* ================= الإخلاء والحصر ================= */
+function evBanner(ev, tv) {
+  const rep = roll.filter(x => ZONES[x.z]).length, tot = ev.total || CLASSES.length, miss = roll.reduce((s, x) => s + (x.m || 0), 0), pres = roll.reduce((s, x) => s + (x.n || 0), 0), abs = roll.reduce((s, x) => s + (x.a || 0), 0);
+  return `<div class="evb ${ev.drill ? 'drill' : ''}" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+   <div style="flex:1;min-width:200px"><div style="font-weight:800;opacity:.85">${ev.drill ? 'تمرين إخلاء' : 'حالة إخلاء'} · بدأ ${clock(ev.at)}</div><h2>إخلاء — إلى نقطة التجمع</h2></div>
+   <div class="tm" data-t="${ev.at}">${mmss(Date.now() - ev.at)}</div></div>
+   <div style="margin-top:10px;font-weight:800">رصد الفصول: ${rep} من ${tot} · الحاضرون ${pres} من ${S.students || '—'}${abs ? ` · الغائبون اليوم ${abs}` : ''}${miss ? ` · <span style="color:#ffd27a">المفقودون ${miss}</span>` : ''}</div>
+   <div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, rep / tot * 100)}%"></i></div>
+   ${tv ? '' : `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" data-ev="roll" style="background:#fff;color:#7a1018">رصد فصلي</button><button class="btn" data-ev="board">لوحة الحصر</button></div>`}</div>`;
+}
+function bindEv(root) { $$('[data-ev]', root).forEach(b => b.onclick = () => b.dataset.ev === 'roll' ? rollSheet() : go('evac')); }
+function rollSheet() {
+  const ev = activeEvac(); if (!ev) return;
+  const mine = roll.filter(x => x.by === me().uid).map(x => x.z);
+  sheet(`<div class="sh-h"><h3>رصد الفصل في نقطة التجمع</h3>${xBtn()}</div>
+  <label class="fld"><span>الفصل</span><select class="inp" id="rz">${CLASSES.map(z => `<option value="${z.c}">${esc(z.n)} · ${esc(z.f.n)}${roll.find(x => x.z === z.c) ? ' ✓' : ''}</option>`).join('')}<option value="OTHER">مجموعة أخرى (صالة، مختبر، ساحة…)</option></select></label>
+  <div class="card" id="rcap" style="margin-bottom:12px;font-weight:800"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><label class="fld"><span>الحاضرون</span><input class="inp" id="rn" type="number" min="0" inputmode="numeric"></label>
+  <label class="fld"><span>الغائبون اليوم</span><input class="inp" id="ra" type="number" min="0" value="0" inputmode="numeric"></label>
+  <label class="fld"><span>المفقودون</span><input class="inp" id="rm" type="number" min="0" value="0" inputmode="numeric"></label></div>
+  <label class="fld"><span>ملاحظة</span><input class="inp" id="ro" maxlength="80" placeholder="مثال: طالب في العيادة"></label>
+  <button class="btn grn blk" id="rs">تأكيد الرصد</button>${mine.length ? `<p class="note">رصدت سابقًا: ${mine.map(c => esc((ZONES[c] || { n: 'مجموعة أخرى' }).n)).join('، ')}</p>` : ''}`, s => {
+    const cap = () => (ZONES[$('#rz', s).value] || {}).cap || 0, auto = { on: true };
+    const calc = () => { const c = cap(), n = +$('#rn', s).value || 0, a = +$('#ra', s).value || 0;
+      $('#rcap', s).innerHTML = c ? `عدد طلاب الفصل في نور: ${c}` + ($('#rn', s).value !== '' ? ` · المجموع ${n + a + (+$('#rm', s).value || 0)}` : '') : 'مجموعة خارج الفصول — أدخل الأعداد يدويًا';
+      if (c && auto.on && $('#rn', s).value !== '') $('#rm', s).value = Math.max(0, c - n - a); };
+    $('#rm', s).oninput = () => { auto.on = false; calc(); };
+    ['#rz', '#rn', '#ra'].forEach(q => $(q, s).addEventListener('input', calc)); $('#rz', s).onchange = calc; calc();
+    $('#rs', s).onclick = async e => { const n = $('#rn', s).value; if (n === '') return toast('اكتب عدد الحاضرين', 'var(--l3)'); e.target.disabled = true;
+      let z = $('#rz', s).value; if (z === 'OTHER') z = 'OTHER-' + me().uid.slice(0, 6);
+      try { await ST.report(ev.id, z, n, $('#rm', s).value, $('#ro', s).value, $('#ra', s).value); closeSheet(); A.play('ack'); toast('سُجّل الرصد', 'var(--l1)'); } catch (x) { e.target.disabled = false; toast('تعذّر التسجيل', 'var(--l5)'); } };
+  });
+}
+async function startDrill() {
+  if (activeEvac()) return go('evac');
+  sheet(`<div class="sh-h"><h3>بدء تمرين إخلاء</h3>${xBtn()}</div><p style="font-weight:700;line-height:1.8">سيعمل إنذار الإخلاء على جميع الأجهزة، ويبدأ المؤقت، ويُطلب من المعلمين رصد فصولهم في نقطة التجمع. ينتهي التمرين بتأكيدك اكتمال الحصر ويُحفظ في سجل التمارين.</p>
+  <button class="btn red blk" id="dg" style="margin-top:14px">بدء التمرين الآن</button>`, s => $('#dg', s).onclick = async e => { e.target.disabled = true; try { await ST.startEvac({ drill: true, total: CLASSES.length }); closeSheet(); go('evac'); } catch (x) { toast('تعذّر البدء', 'var(--l5)'); e.target.disabled = false; } });
+}
+function vEvac(V) {
+  const ev = activeEvac(), r = role();
+  if (ev) {
+    const byZ = Object.fromEntries(roll.map(x => [x.z, x])), extra = roll.filter(x => !ZONES[x.z]);
+    const pend = CLASSES.filter(z => !byZ[z.c]).length;
+    V.innerHTML = `${evBanner(ev)}
+    <div class="h"><h2>لوحة الحصر</h2><span class="mute" style="font-weight:700">متبقٍ ${pend}</span></div>
+    <div class="card"><div class="cls-g">${CLASSES.map(z => { const x = byZ[z.c]; return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.a ? ` · غائب ${x.a}` : ''}${x.m ? ` · <b style="display:inline;color:#ff8b8f">${x.m} مفقود</b>` : ''}` : `بانتظار الرصد · ${z.cap || ''}`}</small></div>`; }).join('')}
+    ${extra.map(x => `<div class="cl ${x.m ? 'miss' : 'ok'}"><b>أخرى</b><small>${x.n} حاضر${x.m ? ` · ${x.m} مفقود` : ''}</small></div>`).join('')}</div></div>
+    ${roll.some(x => x.note || x.m) ? `<div class="h"><h2>ملاحظات الرصد</h2></div><div class="card"><table class="tb"><tr><th>الفصل</th><th>المعلم</th><th>ملاحظة</th></tr>${roll.filter(x => x.note || x.m).map(x => `<tr><td>${esc((ZONES[x.z] || { n: 'أخرى' }).n)}</td><td>${esc(x.byName)}</td><td>${x.m ? `<b style="color:var(--l5)">${x.m} مفقود</b> ` : ''}${esc(x.note || '')}</td></tr>`).join('')}</table></div>` : ''}
+    ${r.close ? `<button class="btn grn blk" id="evDone" style="margin-top:16px;padding:16px">تأكيد اكتمال الإخلاء والحصر</button>${pend ? `<p class="note">ما زال ${pend} فصل بانتظار الرصد — يمكنك التأكيد بعد التحقق ميدانيًا.</p>` : ''}` : '<p class="note">يؤكد اكتمال الإخلاء منسق الأمن والسلامة أو المدير أو الوكيل، ويستمر الإنذار حتى ذلك.</p>'}`;
+    bindEv(V);
+    $('#evDone') && ($('#evDone').onclick = async e => { e.target.disabled = true;
+      const sum = { dur: Date.now() - ev.at, reported: roll.filter(x => ZONES[x.z]).length, present: roll.reduce((s, x) => s + (x.n || 0), 0), absent: roll.reduce((s, x) => s + (x.a || 0), 0), missing: roll.reduce((s, x) => s + (x.m || 0), 0) };
+      try { await ST.finishEvac(ev.id, sum); if (ev.alertId) { const a = alerts.find(x => x.id === ev.alertId); a && H.LIVE(a.st) && await ST.updateAlert(a.id, { st: 'handle' }, a); } }
+      catch (x) { e.target.disabled = false; toast('تعذّر التأكيد', 'var(--l5)'); } });
+    return;
+  }
+  const done = evacs.filter(e => e.st === 'done');
+  V.innerHTML = `<div class="card"><h2 style="font-size:20px;font-weight:900">الإخلاء والحصر</h2><p class="mute" style="font-weight:700;margin-top:4px">لا توجد حالة إخلاء الآن. يبدأ الإخلاء الحقيقي عند تأكيد بلاغ باستجابة «إخلاء خارجي»، ويبدأ التمرين من هنا.</p>
+  ${r.close ? '<button class="btn red" id="dr" style="margin-top:14px">بدء تمرين إخلاء</button>' : ''}</div>
+  <div class="h"><h2>سجل التمارين والإخلاءات</h2><span class="mute" style="font-weight:700">${done.length}</span></div>
+  ${done.length ? `<div class="card" style="overflow:auto"><table class="tb"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>الفصول</th><th>الحاضرون</th><th>الغائبون</th><th>المفقودون</th></tr>
+  ${done.map(e => `<tr><td>${new Date(e.at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })} · ${clock(e.at)}</td><td>${e.drill ? 'تمرين' : '<b style="color:var(--l5)">حقيقي</b>'}</td><td dir="ltr" style="text-align:right">${mmss(e.dur || 0)}</td><td>${e.reported ?? '—'} / ${e.total ?? '—'}</td><td>${e.present ?? '—'}</td><td>${e.absent ?? '—'}</td><td>${e.missing ? `<b style="color:var(--l5)">${e.missing}</b>` : '0'}</td></tr>`).join('')}</table></div>` : '<div class="card empty">لم يُسجَّل أي تمرين بعد</div>'}`;
+  $('#dr') && ($('#dr').onclick = startDrill);
+}
+/* صوت الإخلاء يتكرر على كل الأجهزة حتى التأكيد */
+function evacLoop() {
+  const ev = activeEvac();
+  if (ev && evacSeen !== ev.id) {
+    evacSeen = ev.id; clearInterval(evacTimer);
+    const ring = () => { const d = A.play('evac'); return d; };
+    const d = ring(); A.say(H.VOICE.evac, d + 300);
+    evacTimer = setInterval(ring, 20e3);
+    if (view !== 'evac' && !isTV()) toast(ev.drill ? 'بدأ تمرين إخلاء' : 'إخلاء — توجهوا لنقطة التجمع', 'var(--l5)', 6000);
+  } else if (!ev && evacSeen) {
+    const was = evacs.find(e => e.id === evacSeen); evacSeen = null; clearInterval(evacTimer);
+    if (was && was.st === 'done') { A.play('done'); A.say(H.VOICE.evacDone, 1500); toast(`اكتمل ${was.drill ? 'التمرين' : 'الإخلاء'} في ${mmss(was.dur || 0)}`, 'var(--l1)', 7000); }
+  }
+}
+setInterval(() => $$('.tm[data-t]').forEach(t => t.textContent = mmss(Date.now() - +t.dataset.t)), 1000);
+
+/* ================= الإعدادات ================= */
+function vMore(V) {
+  const u = me(), r = role(), inf = A.info(), p = inf.pref;
+  const gl = { m: 'ذكر', f: 'أنثى', '?': '' };
+  V.innerHTML = `<div class="card"><div class="row"><div class="lb"><b>${esc(u.name || r.n || r.t)}</b><small>${esc(r.t)}${u.email ? ' · ' + esc(u.email) : ''}</small></div><button class="btn" id="out">تسجيل الخروج</button></div></div>
+  <div class="h"><h2>الصوت والقراءة</h2></div><div class="card">
+   <div class="row"><div class="lb"><b>صوت القارئ</b><small>${inf.list.length ? `الصوت الحالي: ${esc(inf.current)}${inf.fake ? ' (لا يوجد على هذا الجهاز صوت بالجنس المختار، فقرّبناه بتعديل طبقة الصوت)' : ''}` : 'لا توجد أصوات عربية على هذا الجهاز — يمكن تثبيتها من إعدادات الجهاز'}</small></div>
+    <div class="seg" style="margin:0;width:150px"><button data-g="m" class="${p.voice === 'm' ? 'on' : ''}">ذكر</button><button data-g="f" class="${p.voice === 'f' ? 'on' : ''}">أنثى</button></div></div>
+   <div class="row"><div class="lb"><b>اختيار صوت محدد</b><small>الأصوات العربية المثبتة على جهازك</small></div>
+    <select class="inp" id="vn" style="width:200px"><option value="">تلقائي حسب الجنس</option>${inf.list.map(v => `<option value="${esc(v.name)}" ${p.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}${gl[v.g] ? ' · ' + gl[v.g] : ''}</option>`).join('')}</select></div>
+   <div class="row"><div class="lb"><b>القراءة الصوتية للتنبيهات</b><small>قراءة نوع الخطر وموقعه بعد النغمة</small></div><button class="sw ${p.speak ? 'on' : ''}" id="spk"></button></div>
+   <div class="row"><div class="lb"><b>سرعة القراءة</b></div><input type="range" id="rt" min=".75" max="1.2" step=".05" value="${p.rate}"></div>
+   <div class="row"><div class="lb"><b>مستوى الصوت</b></div><input type="range" id="vl" min=".2" max="1" step=".05" value="${p.vol}"></div>
+   <div class="row" style="flex-wrap:wrap"><div class="lb" style="flex-basis:100%"><b>تجربة النغمات</b><small>اضغط لسماع نغمة كل درجة مع القراءة</small></div>
+    <div class="chips">${[5, 4, 3, 2].map(l => `<button data-t="${l}" style="color:${H.L[l].c}">${H.L[l].n}</button>`).join('')}<button data-t="evac">الإخلاء</button><button data-t="esc">التذكير</button><button data-t="done">الإغلاق</button></div></div></div>
+  <div class="h"><h2>شاشة العرض</h2></div><div class="card"><p style="font-weight:700">اعرض الرادار والمخططات والبلاغات الحية على شاشة المكتب أو التلفاز. افتح الرابط على الشاشة وسجّل دخولًا عاديًا.</p>
+   <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="tvGo">${ni('tv', 20)} فتح شاشة العرض</button><button class="btn" id="tvCp">نسخ الرابط</button></div></div>
+  ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card"><b>قائمة المنسوبين (${roster.length})</b><p class="mute" style="font-size:13px;font-weight:700;margin:4px 0 8px">الصق القائمة: كل سطر «الاسم ثم مسافة جدولة (Tab) ثم العمل»، كما تُنسخ من Excel.</p>
+   <textarea class="inp" id="rl" rows="8" style="resize:vertical">${esc(roster.map(r => r.n + '\t' + (r.r || '')).join('\n'))}</textarea><button class="btn pri" id="rsv" style="margin-top:10px">حفظ القائمة</button>
+   ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px;margin-inline-start:8px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
+  <p class="note" style="text-align:center">رادار المخاطر · ${esc(S.name)} · تصميم وتطوير Kaspersky</p>`;
+  $('#out').onclick = () => ST.signOut();
+  $$('[data-g]', V).forEach(b => b.onclick = () => { A.setPref('voice', b.dataset.g); A.setPref('voiceName', ''); A.arm(); A.say(b.dataset.g === 'm' ? 'هذا هو الصوت المختار للتنبيهات.' : 'هذا هو الصوت المختار للتنبيهات.'); render(); });
+  $('#vn').onchange = e => { A.setPref('voiceName', e.target.value); A.arm(); A.say('تجربة صوت القارئ.'); };
+  $('#spk').onclick = () => { A.setPref('speak', !p.speak); render(); };
+  $('#rt').onchange = e => A.setPref('rate', +e.target.value);
+  $('#vl').oninput = e => A.setVol(+e.target.value);
+  $$('[data-t]', V).forEach(b => b.onclick = () => { A.arm(); const k = b.dataset.t; if (/^\d$/.test(k)) A.alert(+k, H.VOICE[k]('تجربة تنبيه', 'فصل 101، الدور الأول')); else { const d = A.play(k); k === 'evac' && A.say(H.VOICE.evac, d + 300); } });
+  const url = location.href.split('#')[0] + '#tv';
+  $('#tvGo').onclick = () => { location.hash = '#tv'; };
+  $('#tvCp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast('نُسخ الرابط'); };
+  $('#rsv') && ($('#rsv').onclick = async () => {
+    const list = $('#rl').value.split('\n').map(l => l.split('\t')).map(([n, r]) => ({ n: (n || '').trim(), r: (r || '').trim() })).filter(x => x.n).slice(0, 300);
+    try { await ST.saveRoster(list); toast(`حُفظت القائمة (${list.length})`, 'var(--l1)'); } catch (e) { toast('تعذّر الحفظ', 'var(--l5)'); } });
+  $('#rst') && ($('#rst').onclick = () => { ST.resetDemo(); toast('مُسحت بيانات التجربة'); });
+}
+
+/* ================= شاشة العرض ================= */
+let tvFloor = 0, tvRot = null;
+function tvShell() {
+  document.body.classList.add('tv'); const T = $('#tv'); T.classList.remove('hide');
+  T.innerHTML = `<div class="th">${MARK}<div><b>${esc(S.name)}</b><div class="mute" style="font-weight:700">رادار المخاطر · ${esc(S.city)}</div></div><span class="pill" id="tvP" style="font-size:20px;padding:8px 18px"></span><div class="clock" id="tvC"></div>${me().pos !== 'display' ? `<button class="btn" id="tvX">خروج</button>` : ''}</div>
+  <div class="tb3"><div class="col" id="tv1"></div><div class="col" id="tv2"></div><div class="col" id="tv3"></div></div>`;
+  $('#tvX') && ($('#tvX').onclick = () => { history.replaceState(null, '', location.pathname); shell(); });
+  if (!A.armed) { const g = document.createElement('div'); g.id = 'tvArm'; g.textContent = 'اضغط لتفعيل الصوت على شاشة العرض'; g.onclick = () => { A.arm(); g.remove(); }; document.body.appendChild(g); }
+  clearInterval(tvRot); tvRot = setInterval(() => { if (!live().length) { tvFloor = (tvFloor + 1) % S.floors.length; tvRender(); } }, 12e3);
+  tvRender();
+}
+function tvRender() {
+  if (!$('#tv1')) return;
+  const th = threat(), L = H.L[th.l], lv = live(), ev = activeEvac();
+  const P = $('#tvP'); P.style.setProperty('--c', L.c); P.innerHTML = `<i></i>${L.n}${th.n ? ' · ' + th.n + ' بلاغ' : ''}`;
+  $('#tv1').innerHTML = `<div class="card" style="--c:${L.c};text-align:center">${radarSVG(1)}<div style="font-size:15px;font-weight:700;color:var(--mute);margin-top:10px">مستوى الخطر</div><div style="font-size:44px;font-weight:900;color:${L.c};line-height:1.1">${L.n}</div></div>
+   <div class="card"><div class="cnt" style="margin:0">${[5, 4, 3, 2].map(l => `<span style="font-size:17px"><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${lv.filter(a => a.l === l).length}</span>`).join('')}</div></div>`;
+  if (lv.length) { const top = lv.slice().sort((a, b) => b.l - a.l || b.at - a.at)[0], z = ZONES[top.z]; if (z) tvFloor = S.floors.findIndex(f => f.id === z.f.id); }
+  const f = S.floors[tvFloor];
+  $('#tv2').innerHTML = ev ? evBanner(ev, 1) + `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`
+    : `<div class="ftabs">${S.floors.map((x, i) => `<button class="${i === tvFloor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" style="flex:1">${planSVG(f)}</div>`;
+  $('#tv3').innerHTML = `<h2 style="font-size:22px;font-weight:900">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
+   <div class="card" style="font-size:15px;font-weight:700">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
+}
+setInterval(() => { const c = $('#tvC'); if (c) c.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
+
+/* ================= الربط ================= */
+function routeHash() {
+  if (!me()) return;
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'tv') { shell(); return; }
+  if (isTV()) return;
+  if ($('#tv') && !$('#tv').classList.contains('hide')) shell();
+  if (ZONES[h]) { floor = ZONES[h].f.id; selZone = h; history.replaceState(null, '', location.pathname); if (!role().ro) openReport(h); }
+}
+window.addEventListener('hashchange', routeHash);
+document.addEventListener('pointerdown', () => { if (!A.armed) A.arm(); }, { once: false, passive: true });
+
+ST.init({
+  auth: u => {
+    if (!u || (u.pos === 'staff' && !u.name)) { booted = false; seen.clear(); return renderLogin(); }
+    shell(); routeHash();
+  },
+  alerts: a => { alerts = a; if (me()) { detect(); render(); } },
+  acks: a => { acks = a; me() && render(); },
+  evac: e => { evacs = e; if (me()) { evacLoop(); render(); } },
+  roll: r => { roll = r; me() && render(); },
+  roster: r => { roster = r || []; if (me() && me().pos === 'staff' && !me().name) renderNamePick(); },
+  conn: c => { online = c; me() && render(); },
+  denied: em => { renderLogin(); setTimeout(() => { const e = $('#lgErr'); e && (e.textContent = 'هذا البريد غير مسجّل ضمن المسؤولين.'); }, 50); },
+  error: e => toast('تعذّر تحميل البيانات — تحقق من الصلاحيات', 'var(--l5)')
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+})();

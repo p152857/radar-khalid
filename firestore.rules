@@ -1,0 +1,104 @@
+rules_version = '2';
+// قواعد رادار المخاطر — ابتدائية خالد بن الوليد
+// تُلصق في Firebase Console ← Firestore Database ← Rules ← Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function email() { return request.auth.token.email; }
+    function isOfficial() {
+      return signedIn() && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/officials/$(email()));
+    }
+    function offPos() { return get(/databases/$(database)/documents/officials/$(email())).data.pos; }
+    function isCloser() { return isOfficial() && offPos() in ['admin','principal','vp','coord']; }
+    function isAdmin() { return isOfficial() && offPos() == 'admin'; }
+    function gate() { return get(/databases/$(database)/documents/config/gate).data.k; }
+    function isMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.k == gate();
+    }
+    function member() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
+    function canUse() { return isOfficial() || isMember(); }
+    function canWrite() { return isOfficial() || (isMember() && member().d != true); }
+    function myPos() { return isOfficial() ? offPos() : 'staff'; }
+    function txt(v, n) { return v is string && v.size() <= n; }
+
+    // رمز المدرسة: يُدار من لوحة Firebase فقط
+    match /config/{doc} { allow read, write: if false; }
+
+    // المسؤولون: معرّف المستند = البريد بأحرف صغيرة، والحقل pos = المنصب
+    match /officials/{em} {
+      allow read: if signedIn() && email() == em;
+      allow write: if false;
+    }
+
+    // المنسوبون: الدخول برمز المدرسة ثم اختيار الاسم
+    match /members/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['k','name','d','at'])
+        && request.resource.data.k == gate()
+        && txt(request.resource.data.name, 60);
+      allow delete: if false;
+    }
+
+    // قائمة المنسوبين: يقرؤها المستخدمون، ويحدّثها مدير النظام
+    match /meta/{doc} {
+      allow read: if canUse();
+      allow write: if isAdmin();
+    }
+
+    match /alerts/{id} {
+      allow read: if canUse();
+      // البلاغ العادي (2–3) لأي منسوب؛ المرتفع والحرج والاستغاثة (4–5) للمسؤولين فقط
+      allow create: if canWrite()
+        && request.resource.data.keys().hasOnly(['code','l','z','note','st','by','byPos','byName','at','hist'])
+        && request.resource.data.l is int && request.resource.data.l >= 2 && request.resource.data.l <= 5
+        && (request.resource.data.l <= 3 || isOfficial())
+        && request.resource.data.st == 'new'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.byPos == myPos()
+        && txt(request.resource.data.byName, 40) && txt(request.resource.data.note, 120)
+        && txt(request.resource.data.z, 12) && txt(request.resource.data.code, 6);
+      // إدارة البلاغ وإغلاقه: المدير والوكيل ومنسق الأمن والسلامة ومدير النظام
+      allow update: if isCloser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','resp','why','hist','upd','closedAt'])
+        && request.resource.data.st in ['new','verify','active','handle','watch','closed','cancel'];
+      allow delete: if false;
+    }
+
+    // تأكيد الاستلام: كل حساب يكتب مستنده فقط
+    match /acks/{uid} {
+      allow read: if canUse();
+      allow write: if canWrite() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['m','pos'])
+        && request.resource.data.pos == myPos();
+    }
+
+    // جلسات الإخلاء والتمارين: يبدؤها ويُنهيها أصحاب صلاحية الإغلاق
+    match /evac/{id} {
+      allow read: if canUse();
+      allow create: if isCloser()
+        && request.resource.data.keys().hasOnly(['alertId','drill','total','st','at','by','byName'])
+        && request.resource.data.st == 'active' && request.resource.data.by == request.auth.uid;
+      allow update: if isCloser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','end','dur','reported','present','absent','missing','closedBy']);
+      allow delete: if false;
+    }
+
+    // رصد الفصول في نقطة التجمع أثناء إخلاء قائم
+    match /roll/{id} {
+      allow read: if canUse();
+      allow create, update: if canWrite()
+        && request.resource.data.keys().hasOnly(['e','z','n','m','a','note','by','byName','at'])
+        && request.resource.data.by == request.auth.uid
+        && get(/databases/$(database)/documents/evac/$(request.resource.data.e)).data.st == 'active'
+        && id == request.resource.data.e + '_' + request.resource.data.z
+        && request.resource.data.n is int && request.resource.data.m is int && request.resource.data.a is int
+        && txt(request.resource.data.note, 80) && txt(request.resource.data.byName, 40);
+      allow delete: if false;
+    }
+  }
+}
