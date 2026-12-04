@@ -1,11 +1,11 @@
 /* عامل الخدمة: تخزين ملفات الواجهة + استقبال إشعارات البلاغات والمنصة مغلقة */
-const C = 'rk-v2', F = ['./', 'index.html', 'css/app.css', 'config.js', 'js/school.js', 'js/hazards.js', 'js/audio.js', 'js/store.js', 'js/app.js', 'fonts/Cairo.ttf', 'icon-192.png'];
+const C = 'rk-v3', F = ['./', 'index.html', 'css/app.css', 'config.js', 'js/school.js', 'js/hazards.js', 'js/audio.js', 'js/store.js', 'js/app.js', 'fonts/Cairo.ttf', 'icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F)).catch(() => { })); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
 });
 
 const VIB = { 5: [600, 200, 600, 200, 600, 200, 600], 4: [400, 150, 400, 150, 400], 3: [250, 120, 250], 2: [150], 1: [100, 80, 100] };
