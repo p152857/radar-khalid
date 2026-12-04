@@ -174,7 +174,8 @@ function bindCards(root) { $$('[data-a]', root).forEach(b => b.onclick = () => o
 function vHome(V) {
   const th = threat(), L = H.L[th.l], lv = live(), r = role(), ev = activeEvac();
   const byL = [5, 4, 3, 2].map(l => [l, lv.filter(a => a.l === l).length]).filter(x => x[1]);
-  V.innerHTML = `${ev ? evBanner(ev) : ''}${pushNudge()}
+  const snd = A.running ? '' : `<div class="card" id="sndOn" style="margin-bottom:14px;border-color:var(--l3);display:flex;gap:12px;align-items:center;cursor:pointer"><span style="font-size:22px">🔈</span><b style="flex:1">الصوت غير مفعّل على هذا الجهاز — اضغط هنا لتفعيل الصافرة والقراءة</b></div>`;
+  V.innerHTML = `${ev ? evBanner(ev) : ''}${snd}${pushNudge()}
   <div class="grid g2"><div class="card threat" style="--c:${L.c}">${radarSVG()}<div><div class="lv">مستوى الخطر الحالي<b>${L.n}</b></div><div class="mute" style="font-weight:700">${th.n ? `${th.n} بلاغ قائم` : L.s}</div>
    <div class="cnt">${byL.map(([l, n]) => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${n}</span>`).join('') || '<span><i style="background:var(--l1)"></i>لا بلاغات قائمة</span>'}</div></div></div>
   <div class="card"><div class="qa">
@@ -186,6 +187,7 @@ function vHome(V) {
   <div id="lvL">${lv.length ? lv.map(a => alertCard(a)).join('') : '<div class="card empty">لا توجد بلاغات قائمة — المدرسة في وضع آمن</div>'}</div>`;
   bindCards(V); bindEv(V);
   $('#nudgeGo') && ($('#nudgeGo').onclick = () => go('more'));
+  $('#sndOn') && ($('#sndOn').onclick = () => { A.arm(); setTimeout(() => { A.play(1); A.say('تم تفعيل الصوت.', 600); render(); }, 150); });
   $('#nudgeX') && ($('#nudgeX').onclick = () => { sessionStorage.setItem('rk.nudge', '1'); render(); });
   $('#qN') && ($('#qN').onclick = () => openReport()); $('#qM').onclick = () => go('map');
   $('#qD') && ($('#qD').onclick = () => startDrill()); $('#qT').onclick = () => { location.hash = '#tv'; };
@@ -568,7 +570,7 @@ function routeHash() {
   if (ZONES[h]) { floor = ZONES[h].f.id; selZone = h; history.replaceState(null, '', location.pathname); if (!role().ro) openReport(h); }
 }
 window.addEventListener('hashchange', routeHash);
-document.addEventListener('pointerdown', () => { if (!A.armed) A.arm(); }, { once: false, passive: true });
+
 
 ST.init({
   auth: u => {

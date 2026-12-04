@@ -25,7 +25,19 @@ window.AUDIO = (() => {
     } catch (e) { ac = null }
     return ac;
   }
-  function arm() { armed = true; ctx(); voices(); }
+  /* فتح الصوت: المتصفحات (خصوصًا آيفون) لا تسمح بالصوت إلا بعد لمسة من المستخدم،
+     فنشغّل صوتًا صامتًا وقراءة فارغة عند أول لمسة، ونوقظ محرك الصوت عند كل لمسة بعدها */
+  let unlocked = false;
+  function arm() {
+    armed = true; const c = ctx(); voices();
+    if (c && !unlocked) {
+      try { const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { }
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
+      unlocked = true;
+    }
+  }
+  ['click', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => { arm(); if (ac && ac.state !== 'running') ac.resume(); }, { passive: true, capture: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume(); });
   function setVol(v) { pref.vol = v; save(); if (out) out.gain.value = v * 1.4; }
 
   /* مولّد نغمة: موجة مع غلاف، وتردد يمكن أن ينزلق، ومرشّح لتنعيم الحواف */
@@ -106,5 +118,5 @@ window.AUDIO = (() => {
   function alert(level, txt) { const d = play(level); say(txt, d + 250); }
   function setPref(k, v) { pref[k] = v; save(); }
   function info() { voices(); return { list: list.map(v => ({ name: v.name, lang: v.lang, g: genderOf(v) })), pref: { ...pref }, current: (pick().v || {}).name || '', fake: pick().fake }; }
-  return { arm, play, say, alert, setVol, setPref, info, get armed() { return armed } };
+  return { arm, play, say, alert, setVol, setPref, info, get armed() { return armed }, get running() { return !!ac && ac.state === 'running' } };
 })();
