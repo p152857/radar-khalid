@@ -1,0 +1,33 @@
+name: تطبيق أندرويد
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.9' }
+      - name: مفتاح التوقيع (اختياري)
+        env: { KS: '${{ secrets.KEYSTORE_B64 }}' }
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > $RUNNER_TEMP/radar.jks; echo "KEYSTORE_FILE=$RUNNER_TEMP/radar.jks" >> $GITHUB_ENV; fi
+      - name: بناء التطبيق
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: نشر الإصدار
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk radar-khalid.apk
+          gh release create "android-v1.0.${{ github.run_number }}" radar-khalid.apk \
+            --title "تطبيق رادار المخاطر 1.0.${{ github.run_number }}" \
+            --notes "تطبيق أندرويد لمنصة رادار المخاطر — ابتدائية خالد بن الوليد" --latest
