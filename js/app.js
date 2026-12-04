@@ -536,10 +536,10 @@ function pushNudge() {
 let tvFloor = 0, tvRot = null;
 function tvShell() {
   document.body.classList.add('tv'); const T = $('#tv'); T.classList.remove('hide');
-  T.innerHTML = `<div class="th">${MARK}<div><b>${esc(S.name)}</b><div class="mute" style="font-weight:700">رادار المخاطر · ${esc(S.city)}</div></div><span class="pill" id="tvP" style="font-size:20px;padding:8px 18px"></span><div class="clock" id="tvC"></div>${me().pos !== 'display' ? `<button class="btn" id="tvX">خروج</button>` : ''}</div>
+  T.innerHTML = `<div class="th">${MARK}<div class="tvt"><b>${esc(S.name)}</b><div class="mute" style="font-weight:700">رادار المخاطر · ${esc(S.city)}</div></div><span class="pill tvp" id="tvP"></span><div class="clock" id="tvC"></div>${me().pos !== 'display' ? `<button class="btn" id="tvX">خروج</button>` : ''}</div>
   <div class="tb3"><div class="col" id="tv1"></div><div class="col" id="tv2"></div><div class="col" id="tv3"></div></div>`;
   $('#tvX') && ($('#tvX').onclick = () => { history.replaceState(null, '', location.pathname); shell(); });
-  if (!A.armed) { const g = document.createElement('div'); g.id = 'tvArm'; g.textContent = 'اضغط لتفعيل الصوت على شاشة العرض'; g.onclick = () => { A.arm(); g.remove(); }; document.body.appendChild(g); }
+  if (!A.armed) { const g = document.createElement('div'); g.id = 'tvArm'; g.textContent = '🔈 اضغط لتفعيل الصافرة والقراءة على هذه الشاشة'; g.onclick = () => { A.arm(); g.remove(); }; document.body.appendChild(g); }
   clearInterval(tvRot); tvRot = setInterval(() => { if (!live().length) { tvFloor = (tvFloor + 1) % S.floors.length; tvRender(); } }, 12e3);
   tvRender();
 }
@@ -547,14 +547,14 @@ function tvRender() {
   if (!$('#tv1')) return;
   const th = threat(), L = H.L[th.l], lv = live(), ev = activeEvac();
   const P = $('#tvP'); P.style.setProperty('--c', L.c); P.innerHTML = `<i></i>${L.n}${th.n ? ' · ' + th.n + ' بلاغ' : ''}`;
-  $('#tv1').innerHTML = `<div class="card" style="--c:${L.c};text-align:center">${radarSVG(1)}<div style="font-size:15px;font-weight:700;color:var(--mute);margin-top:10px">مستوى الخطر</div><div style="font-size:44px;font-weight:900;color:${L.c};line-height:1.1">${L.n}</div></div>
-   <div class="card"><div class="cnt" style="margin:0">${[5, 4, 3, 2].map(l => `<span style="font-size:17px"><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${lv.filter(a => a.l === l).length}</span>`).join('')}</div></div>`;
+  $('#tv1').innerHTML = `<div class="card tvth" style="--c:${L.c}">${radarSVG(1)}<div class="tvl"><div class="tvk">مستوى الخطر</div><div class="tvn" style="color:${L.c}">${L.n}</div><div class="tvs">${th.n ? th.n + ' بلاغ قائم' : L.s}</div></div></div>
+   <div class="card"><div class="cnt tvc" style="margin:0">${[5, 4, 3, 2].map(l => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n}<b>${lv.filter(a => a.l === l).length}</b></span>`).join('')}</div></div>`;
   if (lv.length) { const top = lv.slice().sort((a, b) => b.l - a.l || b.at - a.at)[0], z = ZONES[top.z]; if (z) tvFloor = S.floors.findIndex(f => f.id === z.f.id); }
   const f = S.floors[tvFloor];
   $('#tv2').innerHTML = ev ? evBanner(ev, 1) + `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`
     : `<div class="ftabs">${S.floors.map((x, i) => `<button class="${i === tvFloor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" style="flex:1">${planSVG(f)}</div>`;
-  $('#tv3').innerHTML = `<h2 style="font-size:22px;font-weight:900">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
-   <div class="card" style="font-size:15px;font-weight:700">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
+  $('#tv3').innerHTML = `<h2 class="tvh">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
+   <div class="card tvem">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
 }
 setInterval(() => { const c = $('#tvC'); if (c) c.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
 
