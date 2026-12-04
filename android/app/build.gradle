@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def buildNo = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
+
 android {
     namespace 'sa.radar.khalid'
     compileSdk 34
@@ -11,8 +13,8 @@ android {
         applicationId 'sa.radar.khalid'
         minSdk 26
         targetSdk 34
-        versionCode (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
-        versionName "1.0." + (System.getenv('BUILD_NUMBER') ?: '1')
+        versionCode buildNo
+        versionName "1.0.${buildNo}"
     }
 
     signingConfigs {
