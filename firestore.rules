@@ -5,9 +5,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    function email() { return request.auth.token.email; }
+    function email() { return request.auth.token.get('email', ''); }
     function isOfficial() {
-      return signedIn() && request.auth.token.email != null
+      return signedIn() && email() != ''
         && exists(/databases/$(database)/documents/officials/$(email()));
     }
     function offPos() { return get(/databases/$(database)/documents/officials/$(email())).data.pos; }
