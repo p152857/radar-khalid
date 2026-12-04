@@ -174,7 +174,7 @@ function bindCards(root) { $$('[data-a]', root).forEach(b => b.onclick = () => o
 function vHome(V) {
   const th = threat(), L = H.L[th.l], lv = live(), r = role(), ev = activeEvac();
   const byL = [5, 4, 3, 2].map(l => [l, lv.filter(a => a.l === l).length]).filter(x => x[1]);
-  V.innerHTML = `${ev ? evBanner(ev) : ''}
+  V.innerHTML = `${ev ? evBanner(ev) : ''}${pushNudge()}
   <div class="grid g2"><div class="card threat" style="--c:${L.c}">${radarSVG()}<div><div class="lv">مستوى الخطر الحالي<b>${L.n}</b></div><div class="mute" style="font-weight:700">${th.n ? `${th.n} بلاغ قائم` : L.s}</div>
    <div class="cnt">${byL.map(([l, n]) => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${n}</span>`).join('') || '<span><i style="background:var(--l1)"></i>لا بلاغات قائمة</span>'}</div></div></div>
   <div class="card"><div class="qa">
@@ -185,6 +185,8 @@ function vHome(V) {
   <div class="h"><h2>البلاغات القائمة</h2><span class="mute" style="font-weight:700">${lv.length}</span></div>
   <div id="lvL">${lv.length ? lv.map(a => alertCard(a)).join('') : '<div class="card empty">لا توجد بلاغات قائمة — المدرسة في وضع آمن</div>'}</div>`;
   bindCards(V); bindEv(V);
+  $('#nudgeGo') && ($('#nudgeGo').onclick = () => go('more'));
+  $('#nudgeX') && ($('#nudgeX').onclick = () => { sessionStorage.setItem('rk.nudge', '1'); render(); });
   $('#qN') && ($('#qN').onclick = () => openReport()); $('#qM').onclick = () => go('map');
   $('#qD') && ($('#qD').onclick = () => startDrill()); $('#qT').onclick = () => { location.hash = '#tv'; };
 }
@@ -272,7 +274,7 @@ function openReport(zc, preset) {
     drawList();
     $('#sd', box).onclick = async e => {
       if (!hz) return; e.target.disabled = true; const h = H.map[hz];
-      try { await ST.createAlert({ code: hz, l: h.l, z, note: $('#nt', box).value.trim().slice(0, 120) }); closeSheet(); toast('أُرسل البلاغ إلى جميع الأجهزة', H.L[h.l].c); }
+      try { await ST.createAlert({ code: hz, l: h.l, z, hn: h.t.slice(0, 80), zn: zName(z).slice(0, 80), note: $('#nt', box).value.trim().slice(0, 120) }); closeSheet(); toast('أُرسل البلاغ إلى جميع الأجهزة', H.L[h.l].c); }
       catch (x) { e.target.disabled = false; toast('تعذّر الإرسال — تحقق من الاتصال', 'var(--l5)'); }
     };
   };
@@ -282,7 +284,7 @@ function sos() {
   sheet(`<div class="sh-h"><h3>نداء استغاثة</h3>${xBtn()}</div><p style="font-weight:700;margin-bottom:12px">يصل نداء الاستغاثة لجميع الأجهزة بأعلى درجة. اختر موقعك:</p>
   <div class="ftabs" id="sf">${S.floors.map(x => `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" id="sp">${planSVG(S.floors.find(x => x.id === floor))}</div>`, s => {
     $$('#sf button', s).forEach(b => b.onclick = () => { floor = b.dataset.f; sos(); });
-    $$('#sp .z', s).forEach(g => g.onclick = async () => { closeSheet(); try { await ST.createAlert({ code: 'SOS', l: 5, z: g.dataset.z, note: '' }); toast('أُرسل نداء الاستغاثة', 'var(--l5)'); } catch (e) { toast('تعذّر الإرسال', 'var(--l5)'); } });
+    $$('#sp .z', s).forEach(g => g.onclick = async () => { closeSheet(); try { await ST.createAlert({ code: 'SOS', l: 5, z: g.dataset.z, hn: 'نداء استغاثة', zn: zName(g.dataset.z).slice(0, 80), note: '' }); toast('أُرسل نداء الاستغاثة', 'var(--l5)'); } catch (e) { toast('تعذّر الإرسال', 'var(--l5)'); } });
   });
 }
 
@@ -474,6 +476,7 @@ function vMore(V) {
    <div class="row"><div class="lb"><b>مستوى الصوت</b></div><input type="range" id="vl" min=".2" max="1" step=".05" value="${p.vol}"></div>
    <div class="row" style="flex-wrap:wrap"><div class="lb" style="flex-basis:100%"><b>تجربة النغمات</b><small>اضغط لسماع نغمة كل درجة مع القراءة</small></div>
     <div class="chips">${[5, 4, 3, 2].map(l => `<button data-t="${l}" style="color:${H.L[l].c}">${H.L[l].n}</button>`).join('')}<button data-t="evac">الإخلاء</button><button data-t="esc">التذكير</button><button data-t="done">الإغلاق</button></div></div></div>
+  <div class="h"><h2>إشعارات الجوال</h2></div><div class="card" id="pushC"></div>
   <div class="h"><h2>شاشة العرض</h2></div><div class="card"><p style="font-weight:700">اعرض الرادار والمخططات والبلاغات الحية على شاشة المكتب أو التلفاز. افتح الرابط على الشاشة وسجّل دخولًا عاديًا.</p>
    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="tvGo">${ni('tv', 20)} فتح شاشة العرض</button><button class="btn" id="tvCp">نسخ الرابط</button></div></div>
   ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card"><b>قائمة المنسوبين (${roster.length})</b><p class="mute" style="font-size:13px;font-weight:700;margin:4px 0 8px">الصق القائمة: كل سطر «الاسم ثم مسافة جدولة (Tab) ثم العمل»، كما تُنسخ من Excel.</p>
@@ -481,6 +484,7 @@ function vMore(V) {
    ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px;margin-inline-start:8px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
   <p class="note" style="text-align:center">رادار المخاطر · ${esc(S.name)} · تصميم وتطوير Kaspersky</p>`;
   $('#out').onclick = () => ST.signOut();
+  drawPush($('#pushC'));
   $$('[data-g]', V).forEach(b => b.onclick = () => { A.setPref('voice', b.dataset.g); A.setPref('voiceName', ''); A.arm(); A.say(b.dataset.g === 'm' ? 'هذا هو الصوت المختار للتنبيهات.' : 'هذا هو الصوت المختار للتنبيهات.'); render(); });
   $('#vn').onchange = e => { A.setPref('voiceName', e.target.value); A.arm(); A.say('تجربة صوت القارئ.'); };
   $('#spk').onclick = () => { A.setPref('speak', !p.speak); render(); };
@@ -496,6 +500,36 @@ function vMore(V) {
   $('#rst') && ($('#rst').onclick = () => { ST.resetDemo(); toast('مُسحت بيانات التجربة'); });
 }
 
+/* ---------- إشعارات الجوال ---------- */
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function pushState() {
+  if (ST.demo) return 'demo';
+  if (isIOS && !standalone) return 'ios-home';
+  if (!ST.pushReady()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  return Notification.permission === 'granted' && localStorage.getItem('rk.push') ? 'on' : 'off';
+}
+function drawPush(box) {
+  if (!box) return;
+  const st = pushState();
+  const msg = {
+    demo: 'تعمل الإشعارات بعد ربط المنصة بقاعدة البيانات.',
+    'ios-home': 'في آيفون: اضغط زر «مشاركة» في Safari ثم «إضافة إلى الشاشة الرئيسية»، وافتح المنصة من أيقونتها، ثم فعّل الإشعارات من هنا.',
+    unsupported: 'هذا المتصفح لا يدعم الإشعارات. استخدم Chrome أو Edge أو Safari حديثًا.',
+    denied: 'الإشعارات محظورة لهذا الموقع. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات، ثم عد إلى هنا.',
+    off: 'فعّلها ليصلك كل بلاغ مرتفع أو حرج وكل إخلاء ولو كانت المنصة مغلقة. المسؤولون يصلهم كل بلاغ.',
+    on: 'الإشعارات مفعّلة على هذا الجهاز ✓'
+  }[st];
+  box.innerHTML = `<p style="font-weight:700;line-height:1.8">${msg}</p>${st === 'off' ? '<button class="btn pri" id="pushGo" style="margin-top:12px">تفعيل الإشعارات</button>' : st === 'on' ? '<button class="btn" id="pushGo" style="margin-top:12px">إعادة التسجيل</button>' : ''}
+  <p class="note">عند وصول الإشعار والمنصة مغلقة يُسمع صوت إشعار الجهاز؛ وعند فتحه تعمل الصافرة والقراءة الصوتية كاملة.</p>`;
+  const b = $('#pushGo', box); if (b) b.onclick = async () => { b.disabled = true;
+    try { await ST.enablePush(); toast('فُعّلت الإشعارات على هذا الجهاز', 'var(--l1)'); } catch (e) { toast(e.message === 'denied' ? 'لم يُسمح بالإشعارات' : 'تعذّر التفعيل — حاول مجددًا', 'var(--l5)'); }
+    drawPush(box); };
+}
+function pushNudge() {
+  if (sessionStorage.getItem('rk.nudge') || pushState() !== 'off' && pushState() !== 'ios-home') return '';
+  return `<div class="card" style="margin-bottom:14px;border-color:var(--acc);display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:200px">فعّل إشعارات الجوال ليصلك الإنذار ولو كانت المنصة مغلقة</b><button class="btn pri" id="nudgeGo">تفعيل</button><button class="btn" id="nudgeX">لاحقًا</button></div>`;
+}
 /* ================= شاشة العرض ================= */
 let tvFloor = 0, tvRot = null;
 function tvShell() {
@@ -529,6 +563,8 @@ function routeHash() {
   if (h === 'tv') { shell(); return; }
   if (isTV()) return;
   if ($('#tv') && !$('#tv').classList.contains('hide')) shell();
+  if (h.startsWith('a-')) { const id = h.slice(2); history.replaceState(null, '', location.pathname); let n = 0; const t = setInterval(() => { if (alerts.find(x => x.id === id) || ++n > 20) { clearInterval(t); openAlert(id); } }, 400); return; }
+  if (h === 'evac') { history.replaceState(null, '', location.pathname); return go('evac'); }
   if (ZONES[h]) { floor = ZONES[h].f.id; selZone = h; history.replaceState(null, '', location.pathname); if (!role().ro) openReport(h); }
 }
 window.addEventListener('hashchange', routeHash);

@@ -25,6 +25,8 @@ window.STORE = (() => {
   const DEMO_ROSTER = [{ n: 'منسوب تجريبي 1', r: 'معلم' }, { n: 'منسوب تجريبي 2', r: 'معلم' }, { n: 'منسوب تجريبي 3', r: 'مساعد إداري' }];
   const uidDemo = () => { let u = sessionStorage.getItem('rk.uid'); if (!u) { u = 'd' + Math.random().toString(36).slice(2, 9); sessionStorage.setItem('rk.uid', u) } return u };
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  /* إبلاغ خادم الإشعارات؛ أي خطأ لا يوقف البلاغ نفسه */
+  const notify = (kind, i) => { try { window.RADAR_PUSH && RADAR_PUSH.worker && fetch(RADAR_PUSH.worker, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, id: i }), keepalive: true }).catch(() => { }); } catch (e) { } };
 
   /* ================= Firebase ================= */
   let fb = null, unsub = [], joining = false, retried = 0;
@@ -119,8 +121,8 @@ window.STORE = (() => {
     /* ---- البلاغات ---- */
     async createAlert(a) {
       const rec = { ...a, by: user.uid, byPos: user.pos, byName: (user.name || '').slice(0, 40), at: Date.now(), st: 'new', hist: [{ s: 'new', t: Date.now(), n: (user.name || '').slice(0, 40) }] };
-      if (demo) { const d = D.data(); d.alerts[id()] = rec; D.put(d); return; }
-      await fb.F.addDoc(col('alerts'), rec);
+      if (demo) { const d = D.data(); const k = id(); d.alerts[k] = rec; D.put(d); return k; }
+      const r = await fb.F.addDoc(col('alerts'), rec); notify('alert', r.id); return r.id;
     },
     async updateAlert(aid, patch, a) {
       const hist = [...(a.hist || []), { s: patch.st || a.st, t: Date.now(), n: (user.name || '').slice(0, 40), x: patch.resp || patch.why || '' }].slice(-30);
@@ -137,12 +139,25 @@ window.STORE = (() => {
     async startEvac({ alertId = '', drill = false, total }) {
       const rec = { alertId, drill, total, st: 'active', at: Date.now(), by: user.uid, byName: user.name || '' };
       if (demo) { const d = D.data(); const k = id(); d.evac[k] = rec; D.put(d); return k; }
-      const r = await fb.F.addDoc(col('evac'), rec); return r.id;
+      const r = await fb.F.addDoc(col('evac'), rec); notify('evac', r.id); return r.id;
     },
     async finishEvac(eid, sum) {
       const p = { st: 'done', end: Date.now(), ...sum, closedBy: user.name || '' };
       if (demo) { const d = D.data(); Object.assign(d.evac[eid], p); D.put(d); return; }
-      await fb.F.updateDoc(doc('evac', eid), p);
+      await fb.F.updateDoc(doc('evac', eid), p); notify('evacDone', eid);
+    },
+    /* ---- إشعارات الجهاز خارج المنصة ---- */
+    pushReady: () => !demo && !!(window.RADAR_PUSH && RADAR_PUSH.vapid && RADAR_PUSH.worker) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    async enablePush() {
+      if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('denied');
+      const reg = await navigator.serviceWorker.register('sw.js');
+      await navigator.serviceWorker.ready;
+      const M = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js');
+      const app = (await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js')).getApps()[0];
+      const t = await M.getToken(M.getMessaging(app), { vapidKey: RADAR_PUSH.vapid, serviceWorkerRegistration: reg });
+      if (!t) throw new Error('no token');
+      await fb.F.setDoc(doc('push', user.uid + '_web'), { t, pos: user.pos, kind: 'web', at: Date.now() });
+      localStorage.setItem('rk.push', '1'); return true;
     },
     async report(eid, z, n, m, note, ab) {
       const rec = { e: eid, z, n: +n || 0, m: +m || 0, a: +ab || 0, note: (note || '').slice(0, 80), by: user.uid, byName: (user.name || '').slice(0, 40), at: Date.now() };

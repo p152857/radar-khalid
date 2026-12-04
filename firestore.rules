@@ -54,14 +54,15 @@ service cloud.firestore {
       allow read: if canUse();
       // البلاغ العادي (2–3) لأي منسوب؛ المرتفع والحرج والاستغاثة (4–5) للمسؤولين فقط
       allow create: if canWrite()
-        && request.resource.data.keys().hasOnly(['code','l','z','note','st','by','byPos','byName','at','hist'])
+        && request.resource.data.keys().hasOnly(['code','l','z','hn','zn','note','st','by','byPos','byName','at','hist'])
         && request.resource.data.l is int && request.resource.data.l >= 2 && request.resource.data.l <= 5
         && (request.resource.data.l <= 3 || isOfficial())
         && request.resource.data.st == 'new'
         && request.resource.data.by == request.auth.uid
         && request.resource.data.byPos == myPos()
         && txt(request.resource.data.byName, 40) && txt(request.resource.data.note, 120)
-        && txt(request.resource.data.z, 12) && txt(request.resource.data.code, 6);
+        && txt(request.resource.data.z, 12) && txt(request.resource.data.code, 6)
+        && txt(request.resource.data.hn, 80) && txt(request.resource.data.zn, 80);
       // إدارة البلاغ وإغلاقه: المدير والوكيل ومنسق الأمن والسلامة ومدير النظام
       allow update: if isCloser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','resp','why','hist','upd','closedAt'])
@@ -76,6 +77,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['m','pos'])
         && request.resource.data.pos == myPos();
     }
+
+    // أجهزة الإشعارات: كل حساب يسجّل جهازه فقط، ولا يقرؤها إلا خادم الإشعارات
+    match /push/{id} {
+      allow read: if false;
+      allow create, update: if canUse() && id == request.auth.uid + '_' + request.resource.data.kind
+        && request.resource.data.keys().hasOnly(['t','pos','kind','at'])
+        && request.resource.data.pos == myPos()
+        && txt(request.resource.data.t, 400) && request.resource.data.kind in ['web','android'];
+      allow delete: if signedIn() && id.matches(request.auth.uid + '_.*');
+    }
+    match /sent/{id} { allow read, write: if false; }
 
     // جلسات الإخلاء والتمارين: يبدؤها ويُنهيها أصحاب صلاحية الإغلاق
     match /evac/{id} {
