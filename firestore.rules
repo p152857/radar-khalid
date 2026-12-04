@@ -60,9 +60,10 @@ service cloud.firestore {
         && request.resource.data.st == 'new'
         && request.resource.data.by == request.auth.uid
         && request.resource.data.byPos == myPos()
-        && txt(request.resource.data.byName, 40) && txt(request.resource.data.note, 120)
+        && txt(request.resource.data.byName, 40) && (!('note' in request.resource.data) || txt(request.resource.data.note, 120))
         && txt(request.resource.data.z, 12) && txt(request.resource.data.code, 6)
-        && txt(request.resource.data.hn, 80) && txt(request.resource.data.zn, 80);
+        && (!('hn' in request.resource.data) || txt(request.resource.data.hn, 80))
+        && (!('zn' in request.resource.data) || txt(request.resource.data.zn, 80));
       // إدارة البلاغ وإغلاقه: المدير والوكيل ومنسق الأمن والسلامة ومدير النظام
       allow update: if isCloser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','resp','why','hist','upd','closedAt'])

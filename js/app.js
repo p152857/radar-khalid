@@ -275,7 +275,7 @@ function openReport(zc, preset) {
     $('#sd', box).onclick = async e => {
       if (!hz) return; e.target.disabled = true; const h = H.map[hz];
       try { await ST.createAlert({ code: hz, l: h.l, z, hn: h.t.slice(0, 80), zn: zName(z).slice(0, 80), note: $('#nt', box).value.trim().slice(0, 120) }); closeSheet(); toast('أُرسل البلاغ إلى جميع الأجهزة', H.L[h.l].c); }
-      catch (x) { e.target.disabled = false; toast('تعذّر الإرسال — تحقق من الاتصال', 'var(--l5)'); }
+      catch (x) { e.target.disabled = false; console.error(x); toast(x && x.code === 'permission-denied' ? 'تعذّر الإرسال: لا توجد صلاحية — سجّل الخروج ثم الدخول مجددًا' : 'تعذّر الإرسال — ' + ((x && x.code) || 'تحقق من الاتصال'), 'var(--l5)', 8000); }
     };
   };
   draw();
