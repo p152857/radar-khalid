@@ -27,7 +27,7 @@ window.STORE = (() => {
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   /* ================= Firebase ================= */
-  let fb = null, unsub = [];
+  let fb = null, unsub = [], joining = false, retried = 0;
   async function loadFB() {
     const V = '10.12.2', B = `https://www.gstatic.com/firebasejs/${V}/`;
     const [app, auth, fs] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
@@ -42,7 +42,8 @@ window.STORE = (() => {
     unsub.forEach(u => u()); unsub = [];
     const { F } = fb;
     unsub.push(F.onSnapshot(F.query(col('alerts'), F.orderBy('at', 'desc'), F.limit(80)),
-      s => emit('alerts', s.docs.map(d => ({ id: d.id, ...d.data() }))), e => emit('error', e)));
+      s => { retried = 0; emit('alerts', s.docs.map(d => ({ id: d.id, ...d.data() }))); },
+      e => { if (retried++ < 3 && user) setTimeout(listen, 1500 * retried); else emit('error', e); }));
     unsub.push(F.onSnapshot(col('acks'), s => { const m = {}; s.docs.forEach(d => m[d.id] = d.data()); emit('acks', m) }));
     let rollU = null;
     unsub.push(F.onSnapshot(F.query(col('evac'), F.orderBy('at', 'desc'), F.limit(30)), s => {
@@ -61,7 +62,7 @@ window.STORE = (() => {
     const { F } = fb;
     if (!u) { user = null; unsub.forEach(x => x()); unsub = []; emit('auth', null); return; }
     if (u.isAnonymous) {
-      const m = await F.getDoc(doc('members', u.uid)).catch(() => null);
+      const m = await F.getDocFromServer(doc('members', u.uid)).catch(() => F.getDoc(doc('members', u.uid)).catch(() => null));
       if (!m || !m.exists()) { user = { uid: u.uid, pos: 'staff', name: '', pending: true }; emit('auth', user); return; }
       user = { uid: u.uid, pos: m.data().d ? 'display' : 'staff', name: m.data().name || '' };
     } else {
@@ -86,7 +87,7 @@ window.STORE = (() => {
         user = s; emit('auth', user); emit('conn', true); D.push(); return;
       }
       await loadFB();
-      fb.A.onAuthStateChanged(fb.auth, u => identify(u));
+      fb.A.onAuthStateChanged(fb.auth, u => { if (!joining) identify(u); });
     },
     /* ---- الدخول ---- */
     async demoLogin(pos, name, display) {
@@ -95,9 +96,13 @@ window.STORE = (() => {
     },
     async staffJoin(code, display) {
       const { A, F } = fb;
-      const c = await A.signInAnonymously(fb.auth);
-      await F.setDoc(doc('members', c.user.uid), { k: String(code).trim(), name: '', d: !!display, at: Date.now() });
-      await identify(c.user);
+      joining = true;
+      try {
+        const c = await A.signInAnonymously(fb.auth);
+        await F.setDoc(doc('members', c.user.uid), { k: String(code).trim(), name: '', d: !!display, at: Date.now() });
+        await identify(c.user);
+      } catch (e) { await A.signOut(fb.auth).catch(() => { }); throw e; }
+      finally { joining = false; }
     },
     async setName(name) {
       if (demo) { user.name = name; sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); return; }
