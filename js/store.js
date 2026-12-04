@@ -75,6 +75,7 @@ window.STORE = (() => {
       user = { uid: u.uid, pos, name: SCHOOL.roles[pos].n, email: em, official: true };
     }
     listen(); emit('auth', user);
+    if (window.RadarNative) STORE.registerNative && setTimeout(() => window.STORE.registerNative().catch(() => { }), 1000);
   }
 
   return {
@@ -147,6 +148,12 @@ window.STORE = (() => {
       await fb.F.updateDoc(doc('evac', eid), p); notify('evacDone', eid);
     },
     /* ---- إشعارات الجهاز خارج المنصة ---- */
+    native: () => !!window.RadarNative,
+    async registerNative() {
+      if (demo || !window.RadarNative || !user) return false;
+      for (let i = 0; i < 10; i++) { const t = RadarNative.token(); if (t) { await fb.F.setDoc(doc('push', user.uid + '_android'), { t, pos: user.pos, kind: 'android', at: Date.now() }); return true; } await new Promise(r => setTimeout(r, 1500)); }
+      return false;
+    },
     pushReady: () => !demo && !!(window.RADAR_PUSH && RADAR_PUSH.vapid && RADAR_PUSH.worker) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
     async enablePush() {
       if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('denied');

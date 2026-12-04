@@ -479,6 +479,7 @@ function vMore(V) {
    <div class="row" style="flex-wrap:wrap"><div class="lb" style="flex-basis:100%"><b>تجربة النغمات</b><small>اضغط لسماع نغمة كل درجة مع القراءة</small></div>
     <div class="chips">${[5, 4, 3, 2].map(l => `<button data-t="${l}" style="color:${H.L[l].c}">${H.L[l].n}</button>`).join('')}<button data-t="evac">الإخلاء</button><button data-t="esc">التذكير</button><button data-t="done">الإغلاق</button></div></div></div>
   <div class="h"><h2>إشعارات الجوال</h2></div><div class="card" id="pushC"></div>
+  ${/Android/i.test(navigator.userAgent) && !ST.native() ? `<div class="card" style="margin-top:12px;border-color:var(--acc)"><b>تطبيق أندرويد</b><p class="mute" style="font-weight:700;margin:4px 0 10px">للحصول على الصافرة والقراءة الصوتية حتى مع إغلاق المنصة وقفل الشاشة.</p><a class="btn pri" href="https://github.com/p152857/radar-khalid/releases/latest/download/radar-khalid.apk">تنزيل التطبيق</a></div>` : ''}
   <div class="h"><h2>شاشة العرض</h2></div><div class="card"><p style="font-weight:700">اعرض الرادار والمخططات والبلاغات الحية على شاشة المكتب أو التلفاز. افتح الرابط على الشاشة وسجّل دخولًا عاديًا.</p>
    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="tvGo">${ni('tv', 20)} فتح شاشة العرض</button><button class="btn" id="tvCp">نسخ الرابط</button></div></div>
   ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card"><b>قائمة المنسوبين (${roster.length})</b><p class="mute" style="font-size:13px;font-weight:700;margin:4px 0 8px">الصق القائمة: كل سطر «الاسم ثم مسافة جدولة (Tab) ثم العمل»، كما تُنسخ من Excel.</p>
@@ -506,6 +507,7 @@ function vMore(V) {
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 function pushState() {
   if (ST.demo) return 'demo';
+  if (ST.native()) return 'native';
   if (isIOS && !standalone) return 'ios-home';
   if (!ST.pushReady()) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
@@ -514,6 +516,7 @@ function pushState() {
 function drawPush(box) {
   if (!box) return;
   const st = pushState();
+  if (st === 'native') return drawNative(box);
   const msg = {
     demo: 'تعمل الإشعارات بعد ربط المنصة بقاعدة البيانات.',
     'ios-home': 'في آيفون: اضغط زر «مشاركة» في Safari ثم «إضافة إلى الشاشة الرئيسية»، وافتح المنصة من أيقونتها، ثم فعّل الإشعارات من هنا.',
@@ -528,6 +531,31 @@ function drawPush(box) {
     try { await ST.enablePush(); toast('فُعّلت الإشعارات على هذا الجهاز', 'var(--l1)'); } catch (e) { toast(e.message === 'denied' ? 'لم يُسمح بالإشعارات' : 'تعذّر التفعيل — حاول مجددًا', 'var(--l5)'); }
     drawPush(box); };
 }
+/* داخل تطبيق أندرويد: حالة الأذونات وتجربة الصافرة واختيار صوت القارئ */
+function drawNative(box) {
+  let s = {}; try { s = JSON.parse(RadarNative.status()); } catch (e) { }
+  const row = (ok, t, d, k) => `<div class="row"><div class="lb"><b>${ok ? '✅' : '⚠️'} ${t}</b><small>${d}</small></div>${ok ? '' : `<button class="btn" data-nv="${k}">فتح الإعدادات</button>`}</div>`;
+  const vs = (s.voices || []);
+  box.innerHTML = `<p style="font-weight:800;margin-bottom:6px">تطبيق أندرويد ${esc(RadarNative.version())} — الصافرة والقراءة تعملان حتى مع إغلاق التطبيق وقفل الشاشة.</p>
+  ${row(s.notif, 'الإشعارات', 'ضرورية لوصول التنبيهات', 'notif')}
+  ${row(s.fsi, 'شاشة الإنذار الكاملة', 'تظهر فوق قفل الشاشة كمنبّه الساعة', 'fsi')}
+  ${row(s.dnd, 'تجاوز «عدم الإزعاج»', 'ليُسمع الإنذار الحرج والجوال في وضع عدم الإزعاج', 'dnd')}
+  ${row(s.battery, 'استثناء من توفير البطارية', 'حتى لا يؤخر الجوال وصول الإنذار', 'battery')}
+  ${row(s.token, 'تسجيل الجهاز', s.token ? 'الجهاز مسجّل لاستقبال الإنذارات' : 'جارٍ التسجيل… أعد فتح التطبيق إن طال', 'notif')}
+  <div class="row"><div class="lb"><b>صوت القارئ في التطبيق</b><small>${vs.length ? 'أصوات المحرك المثبت في الجوال' : 'لا توجد أصوات عربية — ثبّت العربية من إعدادات تحويل النص إلى كلام'}</small></div>
+   <div class="seg" style="margin:0;width:150px"><button data-ng="m" class="${s.gender !== 'f' ? 'on' : ''}">ذكر</button><button data-ng="f" class="${s.gender === 'f' ? 'on' : ''}">أنثى</button></div></div>
+  ${vs.length ? `<div class="row"><div class="lb"><b>صوت محدد</b><small>جرّب الأصوات واختر الأنسب</small></div><select class="inp" id="nvv" style="width:210px"><option value="">تلقائي حسب الجنس</option>${vs.map(v => `<option value="${esc(v.name)}" ${s.voice === v.name ? 'selected' : ''}>${esc(v.name)}${v.g === 'm' ? ' · ذكر' : v.g === 'f' ? ' · أنثى' : ''}${v.net ? ' (إنترنت)' : ''}</option>`).join('')}</select></div>` : `<div class="row"><div class="lb"><b>تثبيت الصوت العربي</b></div><button class="btn" data-nv="tts">فتح الإعدادات</button></div>`}
+  <div class="row"><div class="lb"><b>رفع صوت المنبّه تلقائيًا للإنذار الحرج</b><small>يُعاد لمستواه بعد الإيقاف</small></div><button class="sw ${s.maxvol ? 'on' : ''}" id="nmx"></button></div>
+  <div class="row" style="flex-wrap:wrap"><div class="lb" style="flex-basis:100%"><b>تجربة إنذار التطبيق</b><small>تعمل كما تعمل عند وصول بلاغ والتطبيق مغلق</small></div>
+   <div class="chips"><button data-nt="5" style="color:var(--l5)">حرج</button><button data-nt="4" style="color:var(--l4)">مرتفع</button><button data-nt="3" style="color:var(--l3)">متوسط</button><button data-nt="evac">الإخلاء</button><button data-nt="stop">إيقاف</button></div></div>`;
+  $$('[data-nv]', box).forEach(b => b.onclick = () => RadarNative.open(b.dataset.nv));
+  $$('[data-ng]', box).forEach(b => b.onclick = () => { RadarNative.setVoice(b.dataset.ng, ''); drawNative(box); });
+  $('#nvv', box) && ($('#nvv', box).onchange = e => { RadarNative.setVoice(s.gender || 'm', e.target.value); RadarNative.test('2'); });
+  $('#nmx', box).onclick = () => { RadarNative.setMaxVolume(!s.maxvol); drawNative(box); };
+  $$('[data-nt]', box).forEach(b => b.onclick = () => b.dataset.nt === 'stop' ? RadarNative.stop() : RadarNative.test(b.dataset.nt));
+  if (!s.token) setTimeout(() => ST.registerNative().then(() => drawNative(box)).catch(() => { }), 2000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.native && ST.native() && view === 'more') render(); });
 function pushNudge() {
   if (sessionStorage.getItem('rk.nudge') || pushState() !== 'off' && pushState() !== 'ios-home') return '';
   return `<div class="card" style="margin-bottom:14px;border-color:var(--acc);display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:200px">فعّل إشعارات الجوال ليصلك الإنذار ولو كانت المنصة مغلقة</b><button class="btn pri" id="nudgeGo">تفعيل</button><button class="btn" id="nudgeX">لاحقًا</button></div>`;
