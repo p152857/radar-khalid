@@ -36,7 +36,7 @@ service cloud.firestore {
 
     // المنسوبون: الدخول برمز المدرسة ثم اختيار الاسم
     match /members/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if (signedIn() && request.auth.uid == uid) || isCloser();
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['k','name','d','at'])
         && request.resource.data.k == gate()
@@ -68,7 +68,8 @@ service cloud.firestore {
       allow update: if isCloser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','resp','why','hist','upd','closedAt'])
         && request.resource.data.st in ['new','verify','active','handle','watch','closed','cancel'];
-      allow delete: if false;
+      // حذف البلاغات التجريبية: مدير النظام فقط
+      allow delete: if isAdmin();
     }
 
     // تأكيد الاستلام: كل حساب يكتب مستنده فقط
@@ -90,6 +91,15 @@ service cloud.firestore {
     }
     match /sent/{id} { allow read, write: if false; }
 
+    // جاهزية الأجهزة للتقارير: نوع الإشعارات المفعّلة فقط، بلا رموز
+    match /reach/{uid} {
+      allow read: if isCloser();
+      allow create, update: if canUse() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['pos','name','web','android','at'])
+        && request.resource.data.pos == myPos() && txt(request.resource.data.name, 40);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     // جلسات الإخلاء والتمارين: يبدؤها ويُنهيها أصحاب صلاحية الإغلاق
     match /evac/{id} {
       allow read: if canUse();
@@ -98,7 +108,7 @@ service cloud.firestore {
         && request.resource.data.st == 'active' && request.resource.data.by == request.auth.uid;
       allow update: if isCloser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','end','dur','reported','present','absent','missing','closedBy']);
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     // رصد الفصول في نقطة التجمع أثناء إخلاء قائم
@@ -111,7 +121,7 @@ service cloud.firestore {
         && id == request.resource.data.e + '_' + request.resource.data.z
         && request.resource.data.n is int && request.resource.data.m is int && request.resource.data.a is int
         && txt(request.resource.data.note, 80) && txt(request.resource.data.byName, 40);
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
   }
 }

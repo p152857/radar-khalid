@@ -468,6 +468,7 @@ function vMore(V) {
   const u = me(), r = role(), inf = A.info(), p = inf.pref;
   const gl = { m: 'ذكر', f: 'أنثى', '?': '' };
   V.innerHTML = `<div class="card"><div class="row"><div class="lb"><b>${esc(u.name || r.n || r.t)}</b><small>${esc(r.t)}${u.email ? ' · ' + esc(u.email) : ''}</small></div><button class="btn" id="out">تسجيل الخروج</button></div></div>
+  ${u.official ? `<div class="card" style="margin-top:12px;border-color:var(--acc)"><div class="row"><div class="lb"><b>التقارير والإحصاءات</b><small>البلاغات، سرعة الاستجابة، المواقع، التمارين، الجاهزية — مع رسوم بيانية وتصدير PDF</small></div><button class="btn pri" id="repGo">فتح التقارير</button></div></div>` : ''}
   <div class="h"><h2>الصوت والقراءة</h2></div><div class="card">
    <div class="row"><div class="lb"><b>صوت القارئ</b><small>${inf.list.length ? `الصوت الحالي: ${esc(inf.current)}${inf.fake ? ' (لا يوجد على هذا الجهاز صوت بالجنس المختار، فقرّبناه بتعديل طبقة الصوت)' : ''}` : 'لا توجد أصوات عربية على هذا الجهاز — يمكن تثبيتها من إعدادات الجهاز'}</small></div>
     <div class="seg" style="margin:0;width:150px"><button data-g="m" class="${p.voice === 'm' ? 'on' : ''}">ذكر</button><button data-g="f" class="${p.voice === 'f' ? 'on' : ''}">أنثى</button></div></div>
@@ -487,6 +488,7 @@ function vMore(V) {
    ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px;margin-inline-start:8px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
   <p class="note" style="text-align:center">رادار المخاطر · ${esc(S.name)} · تصميم وتطوير Kaspersky</p>`;
   $('#out').onclick = () => ST.signOut();
+  $('#repGo') && ($('#repGo').onclick = () => openReports());
   drawPush($('#pushC'));
   $$('[data-g]', V).forEach(b => b.onclick = () => { A.setPref('voice', b.dataset.g); A.setPref('voiceName', ''); A.arm(); A.say(b.dataset.g === 'm' ? 'هذا هو الصوت المختار للتنبيهات.' : 'هذا هو الصوت المختار للتنبيهات.'); render(); });
   $('#vn').onchange = e => { A.setPref('voiceName', e.target.value); A.arm(); A.say('تجربة صوت القارئ.'); };
@@ -586,6 +588,9 @@ function tvRender() {
 }
 setInterval(() => { const c = $('#tvC'); if (c) c.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
 
+/* ================= التقارير ================= */
+function openReports() { if (me() && me().official && window.REPORTS) REPORTS.open({ toast }); }
+
 /* ================= الربط ================= */
 function routeHash() {
   if (!me()) return;
@@ -595,6 +600,7 @@ function routeHash() {
   if ($('#tv') && !$('#tv').classList.contains('hide')) shell();
   if (h.startsWith('a-')) { const id = h.slice(2); history.replaceState(null, '', location.pathname); let n = 0; const t = setInterval(() => { if (alerts.find(x => x.id === id) || ++n > 20) { clearInterval(t); openAlert(id); } }, 400); return; }
   if (h === 'evac') { history.replaceState(null, '', location.pathname); return go('evac'); }
+  if (h === 'reports') { history.replaceState(null, '', location.pathname); return openReports(); }
   if (ZONES[h]) { floor = ZONES[h].f.id; selZone = h; history.replaceState(null, '', location.pathname); if (!role().ro) openReport(h); }
 }
 window.addEventListener('hashchange', routeHash);
