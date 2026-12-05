@@ -183,7 +183,9 @@ window.REPORTS = (() => {
     if (admin) B.push(`<section class="rp-sec np rp-admin"><header><span>!</span><div><h2>حذف البيانات التجريبية</h2><p>للتجهيز قبل التشغيل الرسمي. الحذف نهائي ولا يمكن التراجع عنه.</p></div></header>
       <div class="rp-card"><div class="rp-row"><b id="selInfo">لم يُحدَّد شيء</b><button class="rp-b red" id="delSel" disabled>حذف المحدد</button></div>
       <div class="rp-row"><span>أو احذف <b>كل</b> البلاغات (${nf(X.al.length)}) والتمارين (${nf(data.evac.length)}) في الفترة المعروضة:</span><button class="rp-b red" id="delAll" ${X.al.length + data.evac.length ? '' : 'disabled'}>حذف كل بيانات الفترة</button></div></div></section>`);
-    B.push(`<footer class="rp-foot"><span>رادار المخاطر · ${esc(S.name)}</span><span>إعداد وتطوير: Kaspersky - الحسن مدخلي</span></footer>`);
+    const sg = (t, n) => `<div class="rp-sig"><span>${t}</span><b>${esc(n || '')}</b><div class="rp-sig-l"><em>التوقيع</em></div><div class="rp-sig-l"><em>التاريخ</em></div></div>`;
+    B.push(`<div class="rp-end"><section class="rp-sigs"><p>اعتماد التقرير</p><div>${sg('منسق الأمن والسلامة', S.roles.coord && S.roles.coord.n)}${sg('مدير المدرسة', S.roles.principal && S.roles.principal.n)}</div></section>
+    <footer class="rp-foot"><span>رادار المخاطر · ${esc(S.name)}</span><span>إعداد وتطوير: Kaspersky - الحسن مدخلي</span></footer></div>`);
     $('#rpBody', root).innerHTML = B.join('');
     bindBody(X);
   }
@@ -212,7 +214,8 @@ window.REPORTS = (() => {
     <div class="rp-kpis sm">${kpi(dt(a.at), 'وقت البلاغ')}${kpi(dur(a._ack), 'زمن الاستلام', '', '#3E8EF7')}${kpi(dur(a._close), 'زمن الإغلاق', '', '#30A46C')}${kpi(nf(acked.length), 'استلموا التنبيه', '', '#6A5ACD')}</div>
     ${a.note ? `<p class="rp-note"><b>ملاحظة المُبلِّغ:</b> ${esc(a.note)}</p>` : ''}
     <ol class="rp-tl">${steps.map(h => `<li><b>${ST_N[h.s] || h.s}</b><span>${dt(h.t)}${h.t > a.at ? ` · بعد ${dur(h.t - a.at)}` : ''}</span>${h.n ? `<small>${esc(h.n)}</small>` : ''}${h.x ? `<em>${esc(h.x)}</em>` : ''}</li>`).join('')}</ol>
-    <p class="rp-note">المُبلِّغ: ${esc(a.byName || '—')} (${esc((S.roles[a.byPos] || S.roles.staff).t)})${a.resp ? ` · الاستجابة: ${esc(a.resp)}` : ''}${a.why ? ` · سبب الإلغاء: ${esc(a.why)}` : ''}</p></div>`;
+    <p class="rp-note">المُبلِّغ: ${esc(a.byName || '—')} (${esc((S.roles[a.byPos] || S.roles.staff).t)})${a.resp ? ` · الاستجابة: ${esc(a.resp)}` : ''}${a.why ? ` · سبب الإلغاء: ${esc(a.why)}` : ''}</p>
+    <section class="rp-sigs"><p>اعتماد التقرير</p><div>${['coord', 'principal'].map(k => `<div class="rp-sig"><span>${esc(S.roles[k].t)}</span><b>${esc(S.roles[k].n)}</b><div class="rp-sig-l"><em>التوقيع</em></div><div class="rp-sig-l"><em>التاريخ</em></div></div>`).join('')}</div></section></div>`;
     document.body.appendChild(d); document.body.classList.add('rp-inc-open');
     const close = () => { d.remove(); document.body.classList.remove('rp-inc-open'); };
     $('[data-c]', d).onclick = close; d.onclick = e => e.target === d && close();
