@@ -63,6 +63,7 @@ const myAck = a => !!(acks[me().uid] && acks[me().uid].m && acks[me().uid].m[a.i
 function renderLogin() {
   const L = $('#login'); L.classList.remove('hide'); $('#app').classList.add('hide'); $('#tv').classList.add('hide');
   const u = me();
+  if (u && u.stale) return renderRejoin();
   if (u && u.pos === 'staff' && !u.name) return renderNamePick();
   const demo = ST.demo;
   L.innerHTML = `<div class="lg-card">
@@ -100,6 +101,17 @@ function renderLogin() {
   };
   $$('button', seg).forEach(b => b.onclick = () => draw(b.dataset.m)); draw('staff');
 }
+/* تغيّر رمز المدرسة: يُدخل المنسوب الرمز الجديد ويبقى حسابه واسمه وصلاحياته */
+function renderRejoin() {
+  const L = $('#login'); L.classList.remove('hide'); $('#app').classList.add('hide'); $('#tv').classList.add('hide');
+  L.innerHTML = `<div class="lg-card"><div class="brand">${MARK}<div><b>تغيّر رمز المدرسة</b><small>${esc(S.name)}</small></div></div>
+  <p style="font-weight:700;line-height:1.8;margin-bottom:12px">حدّث مدير النظام رمز الدخول. أدخل الرمز الجديد للمتابعة، وسيبقى اسمك وصلاحياتك كما هي.</p>
+  <label class="fld"><span>الرمز الجديد</span><input class="inp" id="code" inputmode="numeric" autocomplete="off"></label>
+  <button class="btn pri blk" id="go">متابعة</button><button class="btn blk" id="lo" style="margin-top:8px">تسجيل الخروج</button><div class="err" id="lgErr"></div></div>`;
+  $('#go').onclick = async e => { const c = $('#code').value.trim(); if (!c) return; e.target.disabled = true;
+    try { await ST.rejoin(c); } catch (x) { $('#lgErr').textContent = 'الرمز غير صحيح.'; e.target.disabled = false; } };
+  $('#lo').onclick = () => ST.signOut();
+}
 function renderNamePick() {
   const L = $('#login');
   L.innerHTML = `<div class="lg-card"><div class="brand">${MARK}<div><b>اختر اسمك</b><small>${esc(S.name)}</small></div></div>
@@ -123,7 +135,7 @@ function shell() {
    <span class="pill" id="thP"></span><span class="dot" id="conn" title="الاتصال"></span></header>
    <nav class="tabs">${[['home', 'الموقف'], ['map', 'المخطط'], ['log', 'البلاغات'], ['evac', 'الإخلاء'], ['more', 'الإعدادات']].map(([k, t]) => `<button data-v="${k}">${ni(k === 'more' ? 'more' : k)}<span>${t}</span></button>`).join('')}</nav>
    <main><div class="view" id="vw"></div></main>
-   <div class="fab">${r.crit ? '<button class="sos" id="sos">SOS</button>' : ''}${r.ro ? '' : `<button class="new" id="nw" aria-label="بلاغ جديد">${ni('plus', 30)}</button>`}</div>`;
+   <div class="fab">${r.ro ? '' : '<button class="sos" id="sos" aria-label="نداء استغاثة">SOS</button>'}${r.ro ? '' : `<button class="new" id="nw" aria-label="بلاغ جديد">${ni('plus', 30)}</button>`}</div>`;
   $$('nav.tabs button').forEach(b => b.onclick = () => { A.play('tap'); go(b.dataset.v); });
   $('#nw') && ($('#nw').onclick = () => openReport(selZone));
   $('#sos') && ($('#sos').onclick = sos);
@@ -208,7 +220,9 @@ function planSVG(f, opts = {}) {
   });
   /* الحلقات الخارجية أولًا ثم ما بداخلها */
   zs.sort((a, b) => (b.includes('t-yard') || b.includes('t-cor')) - (a.includes('t-yard') || a.includes('t-cor')));
-  return `<svg viewBox="${f.vb}" font-family="Cairo">${f.id === 'G' ? '<rect x="10" y="10" width="1052" height="590" rx="14" fill="#0A1322" stroke="#22304D" stroke-dasharray="10 6"/>' : ''}${zs.join('')}${ent}</svg>`;
+  const rt = opts.routes && window.ROUTES ? ROUTES.overlay(f, ZONES, opts.routes) : '';
+  const vb = rt && f.id !== 'G' ? f.vb.split(' ').map(Number).map((v, i) => i < 2 ? v - 30 : v + 60).join(' ') : f.vb;
+  return `<svg viewBox="${vb}" font-family="Cairo"${rt ? ' class="evm"' : ''}>${f.id === 'G' ? '<rect x="10" y="10" width="1052" height="590" rx="14" fill="#0A1322" stroke="#22304D" stroke-dasharray="10 6"/>' : ''}${zs.join('')}${rt ? '' : ent}${rt}</svg>`;
 }
 function vMap(V) {
   const f = S.floors.find(x => x.id === floor);
@@ -431,18 +445,40 @@ async function startDrill() {
   sheet(`<div class="sh-h"><h3>بدء تمرين إخلاء</h3>${xBtn()}</div><p style="font-weight:700;line-height:1.8">سيعمل إنذار الإخلاء على جميع الأجهزة، ويبدأ المؤقت، ويُطلب من المعلمين رصد فصولهم في نقطة التجمع. ينتهي التمرين بتأكيدك اكتمال الحصر ويُحفظ في سجل التمارين.</p>
   <button class="btn red blk" id="dg" style="margin-top:14px">بدء التمرين الآن</button>`, s => $('#dg', s).onclick = async e => { e.target.disabled = true; try { await ST.startEvac({ drill: true, total: CLASSES.length }); closeSheet(); go('evac'); } catch (x) { toast('تعذّر البدء', 'var(--l5)'); e.target.disabled = false; } });
 }
+/* ---------- مسارات الإخلاء ---------- */
+let rtFloor = 'G', rtSel = null;
+const evHz = ev => { if (!ev || !ev.alertId) return null; const a = alerts.find(x => x.id === ev.alertId); return a && ZONES[a.z] ? a.z : null; };
+function routesBlock(box, ev) {
+  if (!window.ROUTES) return;
+  const fl = S.floors.filter(f => ROUTES.has(f.id)), f = fl.find(x => x.id === rtFloor) || fl[0]; rtFloor = f.id;
+  const hz = evHz(ev), tot = ev ? (ev.total || CLASSES.length) : 0, rep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
+  if (rtSel && (!ZONES[rtSel] || ZONES[rtSel].f.id !== f.id)) rtSel = null;
+  const ds = rtSel && ROUTES.describe(f.id, rtSel, ZONES, hz);
+  const opts = f.z.filter(z => !['cor', 'stair', 'assembly', 'gate'].includes(z.t) && !z.ring && !(f.id === 'G' && z.y >= 520));
+  box.innerHTML = `<div class="rt-head"><div><h2>مسارات الإخلاء إلى نقطة التجمع</h2><p>اتبع لون مسارك إلى أقرب مخرج${hz ? ' — المسارات تتجنّب موقع الخطر' : ''}</p></div>
+    <select class="inp" id="rtS"><option value="">مسار فصلي أو موقعي…</option>${opts.map(z => `<option value="${z.c}" ${z.c === rtSel ? 'selected' : ''}>${esc(z.n)}</option>`).join('')}</select></div>
+   <div class="ftabs">${fl.map(x => `<button data-rf="${x.id}" class="${x.id === f.id ? 'on' : ''}">${esc(x.n)}${hz && ZONES[hz].f.id === x.id ? '<i style="background:var(--l5)"></i>' : ''}</button>`).join('')}</div>
+   <div class="plan rt-plan">${planSVG(f, { routes: { hz, sel: rtSel, count: ev ? `${rep} من ${tot} فصلًا وصل` : '' } })}</div>
+   ${ds ? `<div class="rt-steps" style="--c:${ds.c}">${ds.steps.map((t, i) => `<span>${esc(t)}</span>${i < ds.steps.length - 1 ? '<i>←</i>' : ''}`).join('')}</div>`
+        : `<div class="rt-leg">${({ G: [['1', 'المخرج الشرقي'], ['2', 'المخرج الشمالي'], ['3', 'المخرج الجنوبي']], F2: [['s', 'الدرج ثم مخرج الدور الأول']], F3: [['s', 'الدرج ثم مخرج الدور الأول']], S1: [['1', 'مخرج الصالة ثم الملاعب']], S2: [['s', 'بيت الدرج إلى الأسفل']] }[f.id] || []).map(([k, t]) => `<span style="--c:${ROUTES.color[k]}"><b>${k === 's' ? '⇣' : k}</b>${t}</span>`).join('')}<span class="hint">اضغط على أي فصل لإبراز مساره</span></div>`}`;
+  $$('[data-rf]', box).forEach(b => b.onclick = () => { rtFloor = b.dataset.rf; rtSel = null; routesBlock(box, ev); });
+  $('#rtS', box).onchange = e => { rtSel = e.target.value || null; routesBlock(box, ev); };
+  $$('.z', box).forEach(g => g.onclick = () => { const c = g.dataset.z; if (opts.some(z => z.c === c)) { rtSel = rtSel === c ? null : c; routesBlock(box, ev); } });
+}
+function routesSheet() { const s = sheet(`<div class="sh-h"><h3>معاينة مسارات الإخلاء</h3>${xBtn()}</div><div id="rtB"></div>`, s => routesBlock($('#rtB', s), null)); s.classList.add('wide'); }
 function vEvac(V) {
   const ev = activeEvac(), r = role();
   if (ev) {
     const byZ = Object.fromEntries(roll.map(x => [x.z, x])), extra = roll.filter(x => !ZONES[x.z]);
     const pend = CLASSES.filter(z => !byZ[z.c]).length;
     V.innerHTML = `${evBanner(ev)}
+    <div class="card rt-card" id="rtB"></div>
     <div class="h"><h2>لوحة الحصر</h2><span class="mute" style="font-weight:700">متبقٍ ${pend}</span></div>
     <div class="card"><div class="cls-g">${CLASSES.map(z => { const x = byZ[z.c]; return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.a ? ` · غائب ${x.a}` : ''}${x.m ? ` · <b style="display:inline;color:#ff8b8f">${x.m} مفقود</b>` : ''}` : `بانتظار الرصد · ${z.cap || ''}`}</small></div>`; }).join('')}
     ${extra.map(x => `<div class="cl ${x.m ? 'miss' : 'ok'}"><b>أخرى</b><small>${x.n} حاضر${x.m ? ` · ${x.m} مفقود` : ''}</small></div>`).join('')}</div></div>
     ${roll.some(x => x.note || x.m) ? `<div class="h"><h2>ملاحظات الرصد</h2></div><div class="card"><table class="tb"><tr><th>الفصل</th><th>المعلم</th><th>ملاحظة</th></tr>${roll.filter(x => x.note || x.m).map(x => `<tr><td>${esc((ZONES[x.z] || { n: 'أخرى' }).n)}</td><td>${esc(x.byName)}</td><td>${x.m ? `<b style="color:var(--l5)">${x.m} مفقود</b> ` : ''}${esc(x.note || '')}</td></tr>`).join('')}</table></div>` : ''}
     ${r.close ? `<button class="btn grn blk" id="evDone" style="margin-top:16px;padding:16px">تأكيد اكتمال الإخلاء والحصر</button>${pend ? `<p class="note">ما زال ${pend} فصل بانتظار الرصد — يمكنك التأكيد بعد التحقق ميدانيًا.</p>` : ''}` : '<p class="note">يؤكد اكتمال الإخلاء منسق الأمن والسلامة أو المدير أو الوكيل، ويستمر الإنذار حتى ذلك.</p>'}`;
-    bindEv(V);
+    bindEv(V); routesBlock($('#rtB', V), ev);
     $('#evDone') && ($('#evDone').onclick = async e => { e.target.disabled = true;
       const sum = { dur: Date.now() - ev.at, reported: roll.filter(x => ZONES[x.z]).length, present: roll.reduce((s, x) => s + (x.n || 0), 0), absent: roll.reduce((s, x) => s + (x.a || 0), 0), missing: roll.reduce((s, x) => s + (x.m || 0), 0) };
       try { await ST.finishEvac(ev.id, sum); if (ev.alertId) { const a = alerts.find(x => x.id === ev.alertId); a && H.LIVE(a.st) && await ST.updateAlert(a.id, { st: 'handle' }, a); } }
@@ -451,11 +487,12 @@ function vEvac(V) {
   }
   const done = evacs.filter(e => e.st === 'done');
   V.innerHTML = `<div class="card"><h2 style="font-size:20px;font-weight:900">الإخلاء والحصر</h2><p class="mute" style="font-weight:700;margin-top:4px">لا توجد حالة إخلاء الآن. يبدأ الإخلاء الحقيقي عند تأكيد بلاغ باستجابة «إخلاء خارجي»، ويبدأ التمرين من هنا.</p>
-  ${r.close ? '<button class="btn red" id="dr" style="margin-top:14px">بدء تمرين إخلاء</button>' : ''}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${r.close ? '<button class="btn red" id="dr">بدء تمرين إخلاء</button>' : ''}<button class="btn" id="rtP">معاينة مسارات الإخلاء</button></div></div>
   <div class="h"><h2>سجل التمارين والإخلاءات</h2><span class="mute" style="font-weight:700">${done.length}</span></div>
   ${done.length ? `<div class="card" style="overflow:auto"><table class="tb"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>الفصول</th><th>الحاضرون</th><th>الغائبون</th><th>المفقودون</th></tr>
   ${done.map(e => `<tr><td>${new Date(e.at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })} · ${clock(e.at)}</td><td>${e.drill ? 'تمرين' : '<b style="color:var(--l5)">حقيقي</b>'}</td><td dir="ltr" style="text-align:right">${mmss(e.dur || 0)}</td><td>${e.reported ?? '—'} / ${e.total ?? '—'}</td><td>${e.present ?? '—'}</td><td>${e.absent ?? '—'}</td><td>${e.missing ? `<b style="color:var(--l5)">${e.missing}</b>` : '0'}</td></tr>`).join('')}</table></div>` : '<div class="card empty">لم يُسجَّل أي تمرين بعد</div>'}`;
   $('#dr') && ($('#dr').onclick = startDrill);
+  $('#rtP').onclick = routesSheet;
 }
 /* صوت الإخلاء يتكرر على كل الأجهزة حتى التأكيد */
 function evacLoop() {
@@ -493,9 +530,8 @@ function vMore(V) {
   ${/Android/i.test(navigator.userAgent) && !ST.native() ? `<div class="card" style="margin-top:12px;border-color:var(--acc)"><b>تطبيق أندرويد</b><p class="mute" style="font-weight:700;margin:4px 0 10px">للحصول على الصافرة والقراءة الصوتية حتى مع إغلاق المنصة وقفل الشاشة.</p><a class="btn pri" href="https://github.com/p152857/radar-khalid/releases/latest/download/radar-khalid.apk">تنزيل التطبيق</a></div>` : ''}
   <div class="h"><h2>شاشة العرض</h2></div><div class="card"><p style="font-weight:700">اعرض الرادار والمخططات والبلاغات الحية على شاشة المكتب أو التلفاز. افتح الرابط على الشاشة وسجّل دخولًا عاديًا.</p>
    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="tvGo">${ni('tv', 20)} فتح شاشة العرض</button><button class="btn" id="tvCp">نسخ الرابط</button></div></div>
-  ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card"><b>قائمة المنسوبين (${roster.length})</b><p class="mute" style="font-size:13px;font-weight:700;margin:4px 0 8px">الصق القائمة: كل سطر «الاسم ثم مسافة جدولة (Tab) ثم العمل»، كما تُنسخ من Excel.</p>
-   <textarea class="inp" id="rl" rows="8" style="resize:vertical">${esc(roster.map(r => r.n + '\t' + (r.r || '')).join('\n'))}</textarea><button class="btn pri" id="rsv" style="margin-top:10px">حفظ القائمة</button>
-   ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px;margin-inline-start:8px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
+  ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card adm-c"><div class="row"><div class="lb"><b>المنسوبون والصلاحيات</b><small>${roster.length} منسوبًا · إضافة وحذف، ترقية منسوب إلى مسؤول، وتغيير رمز دخول المدرسة</small></div><button class="btn pri" id="admGo">فتح الإدارة</button></div>
+   ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
   <p class="note" style="text-align:center">رادار المخاطر · ${esc(S.name)} · تصميم وتطوير Kaspersky</p>`;
   $('#out').onclick = () => ST.signOut();
   $('#repGo') && ($('#repGo').onclick = () => openReports());
@@ -509,10 +545,72 @@ function vMore(V) {
   const url = location.href.split('#')[0] + '#tv';
   $('#tvGo').onclick = () => { location.hash = '#tv'; };
   $('#tvCp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast('نُسخ الرابط'); };
-  $('#rsv') && ($('#rsv').onclick = async () => {
-    const list = $('#rl').value.split('\n').map(l => l.split('\t')).map(([n, r]) => ({ n: (n || '').trim(), r: (r || '').trim() })).filter(x => x.n).slice(0, 300);
-    try { await ST.saveRoster(list); toast(`حُفظت القائمة (${list.length})`, 'var(--l1)'); } catch (e) { toast('تعذّر الحفظ', 'var(--l5)'); } });
+  $('#admGo') && ($('#admGo').onclick = () => adminSheet());
   $('#rst') && ($('#rst').onclick = () => { ST.resetDemo(); toast('مُسحت بيانات التجربة'); });
+}
+
+/* ---------- إدارة المنسوبين والصلاحيات (مدير النظام) ---------- */
+const ELEV_POS = ['officer', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity'];
+/* تأكيد بضغطة ثانية بدل نوافذ المتصفح */
+function twice(b, msg, fn) {
+  b.onclick = async () => {
+    if (!b.dataset.arm) { b.dataset.arm = 1; b.dataset.t = b.innerHTML; b.innerHTML = msg; b.classList.add('arm'); setTimeout(() => { if (b.isConnected && b.dataset.arm) { delete b.dataset.arm; b.innerHTML = b.dataset.t; b.classList.remove('arm'); } }, 4000); return; }
+    delete b.dataset.arm; b.innerHTML = b.dataset.t; b.classList.remove('arm'); b.disabled = true; try { await fn(); } finally { if (b.isConnected) b.disabled = false; }
+  };
+}
+async function adminSheet(keep) {
+  let D;
+  try { D = await ST.adminData(); } catch (e) { return toast('تعذّر تحميل بيانات الإدارة — تأكد من نشر القواعد الجديدة', 'var(--l5)'); }
+  const q0 = keep && keep.q || '';
+  const devs = n => D.members.filter(m => !m.d && (m.name || '') === n);
+  const names = new Set(roster.map(r => r.n));
+  const orphans = D.members.filter(m => m.d || !names.has(m.name || ''));
+  const posOpts = sel => ELEV_POS.map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(S.roles[k].t)}${S.roles[k].n ? ' — ' + esc(S.roles[k].n) : k === 'officer' ? ' — جميع العمليات' : ''}</option>`).join('');
+  const row = r => {
+    const ds = devs(r.n), ev = ds.map(d => D.elev[d.id]).find(Boolean);
+    return `<div class="mb" data-n="${esc(r.n)}"><div class="mb-h"><div class="lb"><b>${esc(r.n)}</b><small>${esc(r.r || '—')}</small></div>
+      <div class="mb-s">${ev ? `<span class="tag up">${esc(S.roles[ev.pos].t)}</span>` : ''}<span class="tag ${ds.length ? 'on' : ''}">${ds.length ? `دخل من ${ds.length === 1 ? 'جهاز' : ds.length + ' أجهزة'}` : 'لم يدخل بعد'}</span></div></div>
+      <div class="mb-a">${ds.length ? (ev ? `<button class="btn sm" data-dem>إلغاء الترقية</button>` : `<select class="inp sm" data-pos>${posOpts('officer')}</select><button class="btn sm pri" data-up>ترقية إلى مسؤول</button>`) : '<small class="mute" style="font-weight:700">تتاح الترقية بعد دخوله المنصة بجهازه</small>'}
+      <button class="btn sm red" data-del>حذف</button></div></div>`;
+  };
+  const sh = sheet(`<div class="sh-h"><h3>المنسوبون والصلاحيات</h3>${xBtn()}</div>
+  <div class="card adm-k"><div class="row"><div class="lb"><b>رمز دخول المدرسة</b><small>يدخل به المنسوبون أول مرة</small></div><span class="code-v" id="gv">${esc(D.gate || '—')}</span></div>
+   <div class="adm-in"><input class="inp" id="gk" inputmode="numeric" maxlength="12" placeholder="الرمز الجديد (4–12 حرفًا أو رقمًا)" autocomplete="off"><button class="btn" id="gs">تغيير الرمز</button></div>
+   <p class="note" style="margin-top:8px">عند التغيير يُطلب الرمز الجديد من جميع المنسوبين مرة واحدة، وتبقى أسماؤهم وصلاحياتهم. غيّره إذا انتشر الرمز أو بعد حذف منسوب لمنع عودته.</p></div>
+  <div class="card" style="margin-top:12px"><b>إضافة منسوب</b>
+   <div class="adm-in"><input class="inp" id="an" maxlength="60" placeholder="الاسم الكامل"><input class="inp" id="ar" maxlength="40" placeholder="العمل (معلم، إداري…)" style="max-width:170px"><button class="btn pri" id="aa">إضافة</button></div></div>
+  <div class="h"><h2>القائمة</h2><span class="mute" style="font-weight:700">${roster.length} منسوبًا · ${Object.keys(D.elev).length} مسؤولًا مرقّى</span></div>
+  <input class="inp" id="mq" placeholder="ابحث بالاسم" value="${esc(q0)}" style="margin-bottom:10px">
+  <div id="ml"></div>
+  ${orphans.length ? `<div class="h"><h2>أجهزة أخرى</h2></div><div class="card">${orphans.map(m => `<div class="row"><div class="lb"><b>${m.d ? 'شاشة عرض' : esc(m.name || 'بلا اسم')}</b><small>${m.d ? '' : 'اسم غير مدرج في القائمة · '}دخل ${new Date(m.at || 0).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })}</small></div><button class="btn sm red" data-rm="${m.id}">إزالة الجهاز</button></div>`).join('')}</div>` : ''}
+  <details class="card" style="margin-top:12px"><summary style="font-weight:800;cursor:pointer">استيراد القائمة كاملة من Excel</summary>
+   <p class="mute" style="font-size:13px;font-weight:700;margin:8px 0">كل سطر «الاسم ثم مسافة جدولة (Tab) ثم العمل». تستبدل القائمة الحالية.</p>
+   <textarea class="inp" id="rl" rows="7" style="resize:vertical">${esc(roster.map(r => r.n + '\t' + (r.r || '')).join('\n'))}</textarea><button class="btn pri" id="rsv" style="margin-top:10px">حفظ القائمة</button></details>`, s => {
+    const draw = () => { const q = $('#mq', s).value.trim(); const list = roster.filter(r => !q || r.n.includes(q));
+      $('#ml', s).innerHTML = list.length ? list.map(row).join('') : '<div class="card empty">لا يوجد اسم مطابق</div>'; bindRows(); };
+    const again = () => adminSheet({ q: $('#mq', s).value });
+    const bindRows = () => $$('.mb', s).forEach(el => {
+      const n = el.dataset.n, ds = devs(n);
+      const up = $('[data-up]', el), dem = $('[data-dem]', el), del = $('[data-del]', el);
+      up && twice(up, 'تأكيد الترقية', async () => { const pos = $('[data-pos]', el).value;
+        try { await Promise.all(ds.map(d => ST.elevate(d.id, pos, n))); toast(`رُقّي ${n} إلى ${S.roles[pos].t} — تظهر الصلاحيات عند فتحه المنصة`, 'var(--l1)', 6000); again(); } catch (e) { toast('تعذّرت الترقية', 'var(--l5)'); } });
+      dem && twice(dem, 'تأكيد الإلغاء', async () => { try { await Promise.all(ds.map(d => ST.demote(d.id))); toast('أُلغيت الترقية', 'var(--l1)'); again(); } catch (e) { toast('تعذّر الإلغاء', 'var(--l5)'); } });
+      twice(del, 'تأكيد الحذف', async () => {
+        try { await Promise.all(ds.map(d => ST.removeDevice(d.id))); await ST.saveRoster(roster.filter(r => r.n !== n)); toast(`حُذف ${n}${ds.length ? ' وأُخرجت أجهزته' : ''}`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحذف', 'var(--l5)'); } });
+    });
+    $('#mq', s).oninput = draw; draw();
+    twice($('#gs', s), 'تأكيد تغيير الرمز', async () => { const k = $('#gk', s).value.trim();
+      if (!/^[\w\u0600-\u06FF]{4,12}$/.test(k)) return toast('الرمز من 4 إلى 12 حرفًا أو رقمًا بلا مسافات', 'var(--l3)');
+      try { await ST.setGate(k); $('#gv', s).textContent = k; $('#gk', s).value = ''; toast('تغيّر رمز المدرسة — زوّد المنسوبين بالرمز الجديد', 'var(--l1)', 6000); } catch (e) { toast('تعذّر تغيير الرمز', 'var(--l5)'); } });
+    $('#aa', s).onclick = async () => { const n = $('#an', s).value.trim().replace(/\s+/g, ' '), r = $('#ar', s).value.trim();
+      if (n.length < 3) return toast('اكتب الاسم', 'var(--l3)'); if (roster.some(x => x.n === n)) return toast('الاسم موجود في القائمة', 'var(--l3)');
+      try { await ST.saveRoster([...roster, { n, r }]); toast(`أُضيف ${n}`, 'var(--l1)'); setTimeout(() => adminSheet({ q: n }), 300); } catch (e) { toast('تعذّرت الإضافة', 'var(--l5)'); } };
+    $$('[data-rm]', s).forEach(b => twice(b, 'تأكيد الإزالة', async () => { try { await ST.removeDevice(b.dataset.rm); toast('أُزيل الجهاز', 'var(--l1)'); again(); } catch (e) { toast('تعذّرت الإزالة', 'var(--l5)'); } }));
+    $('#rsv', s).onclick = async () => {
+      const list = $('#rl', s).value.split('\n').map(l => l.split('\t')).map(([n, r]) => ({ n: (n || '').trim(), r: (r || '').trim() })).filter(x => x.n).slice(0, 300);
+      try { await ST.saveRoster(list); toast(`حُفظت القائمة (${list.length})`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحفظ', 'var(--l5)'); } };
+  });
+  sh.classList.add('wide');
 }
 
 /* ---------- إشعارات الجوال ---------- */
@@ -591,9 +689,11 @@ function tvRender() {
    <div class="card"><div class="cnt tvc" style="margin:0">${[5, 4, 3, 2].map(l => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n}<b>${lv.filter(a => a.l === l).length}</b></span>`).join('')}</div></div>`;
   if (lv.length) { const top = lv.slice().sort((a, b) => b.l - a.l || b.at - a.at)[0], z = ZONES[top.z]; if (z) tvFloor = S.floors.findIndex(f => f.id === z.f.id); }
   const f = S.floors[tvFloor];
-  $('#tv2').innerHTML = ev ? evBanner(ev, 1) + `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`
+  const clsG = () => `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`;
+  const evF = S.floors[0], evRep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
+  $('#tv2').innerHTML = ev ? evBanner(ev, 1) + `<div class="plan rt-plan" style="flex:1">${planSVG(evF, { routes: { hz: evHz(ev), count: `${evRep} من ${ev.total || CLASSES.length} فصلًا وصل` } })}</div>`
     : `<div class="ftabs">${S.floors.map((x, i) => `<button class="${i === tvFloor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" style="flex:1">${planSVG(f)}</div>`;
-  $('#tv3').innerHTML = `<h2 class="tvh">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
+  $('#tv3').innerHTML = (ev ? `<h2 class="tvh">رصد الفصول</h2>${clsG()}` : '') + `<h2 class="tvh">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
    <div class="card tvem">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
 }
 setInterval(() => { const c = $('#tvC'); if (c) c.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
@@ -619,7 +719,7 @@ window.addEventListener('hashchange', routeHash);
 
 ST.init({
   auth: u => {
-    if (!u || (u.pos === 'staff' && !u.name)) { booted = false; seen.clear(); return renderLogin(); }
+    if (!u || u.stale || (u.pos === 'staff' && !u.name)) { booted = false; seen.clear(); return renderLogin(); }
     shell(); routeHash();
   },
   alerts: a => { alerts = a; if (me()) { detect(); render(); } },
@@ -628,6 +728,7 @@ ST.init({
   roll: r => { roll = r; me() && render(); },
   roster: r => { roster = r || []; if (me() && me().pos === 'staff' && !me().name) renderNamePick(); },
   conn: c => { online = c; me() && render(); },
+  removed: () => { booted = false; seen.clear(); renderLogin(); setTimeout(() => { const e = $('#lgErr'); e && (e.textContent = 'أُزيل هذا الجهاز من المنصة. راجع مدير النظام إن كان ذلك خطأ.'); }, 50); },
   denied: em => { renderLogin(); setTimeout(() => { const e = $('#lgErr'); e && (e.textContent = 'هذا البريد غير مسجّل ضمن المسؤولين.'); }, 50); },
   error: e => toast('تعذّر تحميل البيانات — تحقق من الصلاحيات', 'var(--l5)')
 });

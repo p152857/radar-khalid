@@ -6,13 +6,21 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function email() { return request.auth.token.get('email', ''); }
-    function isOfficial() {
+    // مسؤول بالبريد (حسابات Firebase) أو منسوب رقّاه مدير النظام من المنصة (elev/{uid})
+    function isMailOff() {
       return signedIn() && email() != ''
         && exists(/databases/$(database)/documents/officials/$(email()));
     }
-    function offPos() { return get(/databases/$(database)/documents/officials/$(email())).data.pos; }
-    function isCloser() { return isOfficial() && offPos() in ['admin','principal','vp','coord']; }
-    function isAdmin() { return isOfficial() && offPos() == 'admin'; }
+    function isElev() {
+      return signedIn() && exists(/databases/$(database)/documents/elev/$(request.auth.uid)) && isMember();
+    }
+    function isOfficial() { return isMailOff() || isElev(); }
+    function offPos() {
+      return isMailOff() ? get(/databases/$(database)/documents/officials/$(email())).data.pos
+                         : get(/databases/$(database)/documents/elev/$(request.auth.uid)).data.pos;
+    }
+    function isCloser() { return isOfficial() && offPos() in ['admin','principal','vp','coord','officer']; }
+    function isAdmin() { return isMailOff() && offPos() == 'admin'; }
     function gate() { return get(/databases/$(database)/documents/config/gate).data.k; }
     function isMember() {
       return signedIn()
@@ -25,8 +33,23 @@ service cloud.firestore {
     function myPos() { return isOfficial() ? offPos() : 'staff'; }
     function txt(v, n) { return v is string && v.size() <= n; }
 
-    // رمز المدرسة: يُدار من لوحة Firebase فقط
-    match /config/{doc} { allow read, write: if false; }
+    // رمز المدرسة: يقرؤه ويغيّره مدير النظام فقط من المنصة
+    match /config/{doc} {
+      allow read: if isAdmin();
+      allow write: if isAdmin() && doc == 'gate'
+        && request.resource.data.keys().hasOnly(['k','at'])
+        && request.resource.data.k is string && request.resource.data.k.size() >= 4 && request.resource.data.k.size() <= 12;
+    }
+
+    // ترقية منسوب إلى مسؤول: يكتبها مدير النظام فقط، ويقرأ المنسوب ترقيته
+    match /elev/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['pos','name','at'])
+        && request.resource.data.pos in ['principal','vp','coord','counsel1','counsel2','activity','officer']
+        && txt(request.resource.data.name, 60);
+      allow delete: if isAdmin();
+    }
 
     // المسؤولون: معرّف المستند = البريد بأحرف صغيرة، والحقل pos = المنصب
     match /officials/{em} {
@@ -41,7 +64,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['k','name','d','at'])
         && request.resource.data.k == gate()
         && txt(request.resource.data.name, 60);
-      allow delete: if false;
+      // حذف منسوب: مدير النظام
+      allow delete: if isAdmin();
     }
 
     // قائمة المنسوبين: يقرؤها المستخدمون، ويحدّثها مدير النظام
@@ -52,11 +76,12 @@ service cloud.firestore {
 
     match /alerts/{id} {
       allow read: if canUse();
-      // البلاغ العادي (2–3) لأي منسوب؛ المرتفع والحرج والاستغاثة (4–5) للمسؤولين فقط
+      // البلاغ العادي (2–3) ونداء الاستغاثة لأي منسوب؛ المرتفع والحرج (4–5) للمسؤولين فقط
       allow create: if canWrite()
         && request.resource.data.keys().hasOnly(['code','l','z','hn','zn','note','st','by','byPos','byName','at','hist'])
         && request.resource.data.l is int && request.resource.data.l >= 2 && request.resource.data.l <= 5
-        && (request.resource.data.l <= 3 || isOfficial())
+        && (request.resource.data.l <= 3 || isOfficial()
+            || (request.resource.data.code == 'SOS' && request.resource.data.l == 5))
         && request.resource.data.st == 'new'
         && request.resource.data.by == request.auth.uid
         && request.resource.data.byPos == myPos()
@@ -87,7 +112,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['t','pos','kind','at'])
         && request.resource.data.pos == myPos()
         && txt(request.resource.data.t, 400) && request.resource.data.kind in ['web','android'];
-      allow delete: if signedIn() && id.matches(request.auth.uid + '_.*');
+      allow delete: if (signedIn() && id.matches(request.auth.uid + '_.*')) || isAdmin();
     }
     match /sent/{id} { allow read, write: if false; }
 
@@ -97,7 +122,7 @@ service cloud.firestore {
       allow create, update: if canUse() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['pos','name','web','android','at'])
         && request.resource.data.pos == myPos() && txt(request.resource.data.name, 40);
-      allow delete: if signedIn() && request.auth.uid == uid;
+      allow delete: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
     // جلسات الإخلاء والتمارين: يبدؤها ويُنهيها أصحاب صلاحية الإغلاق

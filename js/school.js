@@ -18,6 +18,7 @@ window.SCHOOL = {
     counsel1:  { t: 'الموجه الطلابي',        n: 'عبدالعزيز محمد حمد آل مطير', crit: 1, close: 0 },
     counsel2:  { t: 'الموجه الطلابي',        n: 'يوسف عبدالقادر كعوات المصعبي', crit: 1, close: 0 },
     activity:  { t: 'رائد النشاط',           n: 'محمد بن حمد بن محمد الصقور', crit: 1, close: 0 },
+    officer:   { t: 'مسؤول مفوّض',           n: '',                          crit: 1, close: 1 },
     staff:     { t: 'منسوب المدرسة',         n: '',                          crit: 0, close: 0 },
     display:   { t: 'شاشة العرض',            n: '',                          crit: 0, close: 0, ro: 1 }
   },

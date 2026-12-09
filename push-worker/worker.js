@@ -108,7 +108,7 @@ export default {
         if (kind === 'handled' && a.st === 'new') return new Response('not handled', { status: 409, headers: cors });
         if (kind === 'acked' && (a.st !== 'new' || !await anyAck(env, id))) return new Response('skip', { status: 409, headers: cors });
         if (!await once(env, kind + '_' + id)) return new Response('already sent', { headers: cors });
-        const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity'], all = await tokens(env);
+        const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity', 'officer'], all = await tokens(env);
         const stop = { kind: 'stop', id };
         let n = 0;
         if (kind === 'handled') n = await send(env, all, stop);
@@ -119,7 +119,7 @@ export default {
         return new Response(JSON.stringify({ sent: n }), { headers: { ...cors, 'content-type': 'application/json' } });
       } else return new Response('bad kind', { status: 400, headers: cors });
       if (!await once(env, kind + '_' + id)) return new Response('already sent', { headers: cors });
-      const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity'];
+      const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity', 'officer'];
       const list = (await tokens(env)).filter(x => who === 'all' || OFF.includes(x.pos));
       const n = await send(env, list, data);
       if (tg) await telegram(env, tg);
