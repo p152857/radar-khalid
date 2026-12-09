@@ -57,15 +57,43 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // المنسوبون: الدخول برمز المدرسة ثم اختيار الاسم
+    // حجز الاسم: الاسم المختار يُحجز لأول جهاز، ولا يُستخدم من جهاز آخر إلا بإذن مدير النظام (multi) أو بعد إلغاء الحجز
+    function claimOK(n) {
+      return exists(/databases/$(database)/documents/claims/$(n))
+        && (get(/databases/$(database)/documents/claims/$(n)).data.uid == request.auth.uid
+            || get(/databases/$(database)/documents/claims/$(n)).data.get('multi', false) == true);
+    }
+    match /claims/{n} {
+      allow read: if canUse();
+      allow create: if isMember() && member().get('d', false) != true
+        && request.resource.data.keys().hasOnly(['uid','name','at'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.name == n && txt(n, 60);
+      allow update: if isAdmin() && request.resource.data.keys().hasOnly(['uid','name','at','multi']);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // المنسوبون: الدخول برمز المدرسة ثم اختيار اسم محجوز له
     match /members/{uid} {
       allow read: if (signedIn() && request.auth.uid == uid) || isCloser();
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['k','name','d','at'])
         && request.resource.data.k == gate()
-        && txt(request.resource.data.name, 60);
+        && txt(request.resource.data.name, 60)
+        && (request.resource.data.name == '' || claimOK(request.resource.data.name));
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['k','name','d','at'])
+        && request.resource.data.k == gate()
+        && txt(request.resource.data.name, 60)
+        && (request.resource.data.name == '' || request.resource.data.name == resource.data.get('name', '') || claimOK(request.resource.data.name));
       // حذف منسوب: مدير النظام
       allow delete: if isAdmin();
+    }
+
+    // سجل عمليات مدير النظام: يكتبه ويقرؤه ويحذف منه مدير النظام فقط
+    match /audit/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['act','t','by','byName','at'])
+        && request.resource.data.by == request.auth.uid && txt(request.resource.data.t, 120) && txt(request.resource.data.act, 40);
     }
 
     // قائمة المنسوبين: يقرؤها المستخدمون، ويحدّثها مدير النظام
@@ -120,7 +148,7 @@ service cloud.firestore {
     match /reach/{uid} {
       allow read: if isCloser();
       allow create, update: if canUse() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['pos','name','web','android','at'])
+        && request.resource.data.keys().hasOnly(['pos','name','web','android','at','seen','dev','an','ab','af','wp'])
         && request.resource.data.pos == myPos() && txt(request.resource.data.name, 40);
       allow delete: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }

@@ -121,12 +121,18 @@ function renderNamePick() {
   L.innerHTML = `<div class="lg-card"><div class="brand">${MARK}<div><b>اختر اسمك</b><small>${esc(S.name)}</small></div></div>
   <input class="inp" id="nq" placeholder="ابحث عن اسمك" style="margin-bottom:10px">
   <div class="names" id="nl"></div><div class="err" id="lgErr"></div>
+  <p class="note">يُحجز الاسم لجهازك عند اختياره، فلا يستخدمه جهاز آخر.</p>
   <button class="btn blk" id="lo" style="margin-top:10px">رجوع</button></div>`;
+  let cl = {}; const uid = me() && me().uid;
+  const taken = n => cl[n] && cl[n].uid !== uid && !cl[n].multi;
   const draw = () => { const q = $('#nq').value.trim();
     const list = roster.filter(r => !q || r.n.includes(q));
-    $('#nl').innerHTML = list.length ? list.map(r => `<button data-n="${esc(r.n)}"><b>${esc(r.n)}</b><small>${esc(r.r || '')}</small></button>`).join('') : `<div class="empty">${roster.length ? 'لا يوجد اسم مطابق' : 'قائمة المنسوبين لم تُضف بعد — راجع مدير النظام'}</div>`;
-    $$('#nl button').forEach(b => b.onclick = () => ST.setName(b.dataset.n)); };
+    $('#nl').innerHTML = list.length ? list.map(r => `<button data-n="${esc(r.n)}" class="${taken(r.n) ? 'lk' : ''}"><b>${esc(r.n)}</b><small>${taken(r.n) ? '🔒 محجوز لجهاز آخر' : esc(r.r || '')}</small></button>`).join('') : `<div class="empty">${roster.length ? 'لا يوجد اسم مطابق' : 'قائمة المنسوبين لم تُضف بعد — راجع مدير النظام'}</div>`;
+    $$('#nl button').forEach(b => b.onclick = async () => { const n = b.dataset.n; $('#lgErr').textContent = '';
+      if (taken(n)) return $('#lgErr').textContent = `اسم «${n}» محجوز لجهاز آخر. إن كان هذا جهازك الجديد فاطلب من مدير النظام إلغاء الحجز أو السماح بأكثر من جهاز.`;
+      try { await ST.setName(n); } catch (e) { $('#lgErr').textContent = e.code === 'claimed' ? `اسم «${n}» محجوز لجهاز آخر — راجع مدير النظام.` : 'تعذّر الحفظ، حاول مرة أخرى.'; cl = await ST.claims().catch(() => cl); draw(); } }); };
   $('#nq').oninput = draw; draw(); $('#lo').onclick = () => ST.signOut();
+  ST.claims().then(c => { cl = c || {}; draw(); }).catch(() => { });
 }
 
 /* ================= الهيكل ================= */
@@ -539,8 +545,10 @@ function vMore(V) {
   ${/Android/i.test(navigator.userAgent) && !ST.native() ? `<div class="card" style="margin-top:12px;border-color:var(--acc)"><b>تطبيق أندرويد</b><p class="mute" style="font-weight:700;margin:4px 0 10px">للحصول على الصافرة والقراءة الصوتية حتى مع إغلاق المنصة وقفل الشاشة.</p><a class="btn pri" href="https://github.com/p152857/radar-khalid/releases/latest/download/radar-khalid.apk">تنزيل التطبيق</a></div>` : ''}
   <div class="h"><h2>شاشة العرض</h2></div><div class="card"><p style="font-weight:700">اعرض الرادار والمخططات والبلاغات الحية على شاشة المكتب أو التلفاز. افتح الرابط على الشاشة وسجّل دخولًا عاديًا.</p>
    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="tvGo">${ni('tv', 20)} فتح شاشة العرض</button><button class="btn" id="tvCp">نسخ الرابط</button></div></div>
-  ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card adm-c"><div class="row"><div class="lb"><b>المنسوبون والصلاحيات</b><small>${roster.length} منسوبًا · إضافة وحذف، ترقية منسوب إلى مسؤول، وتغيير رمز دخول المدرسة</small></div><button class="btn pri" id="admGo">فتح الإدارة</button></div>
-   ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px">مسح بيانات التجربة</button>' : ''}</div>` : ''}
+  ${u.pos === 'admin' ? `<div class="h"><h2>إدارة النظام</h2></div><div class="card adm-c"><div class="row"><div class="lb"><b>المنسوبون والصلاحيات</b><small>${roster.length} منسوبًا · إضافة وحذف، حجز الأسماء، ترقية منسوب إلى مسؤول، وتغيير رمز دخول المدرسة</small></div><button class="btn pri" id="admGo">فتح الإدارة</button></div>
+   <div class="adm-g"><button class="adm-t" id="rdGo">${ni('radar', 26)}<b>جاهزية الأجهزة</b><small>من سيصله الإنذار فعلًا</small></button><button class="adm-t" id="qrGo">${ni('plans', 26)}<b>ملصقات QR</b><small>طباعة أو PDF لكل المواقع</small></button><button class="adm-t" id="auGo">${ni('log', 26)}<b>سجل العمليات</b><small>من فعل ماذا ومتى</small></button></div>
+   ${ST.demo ? '<button class="btn" id="rst" style="margin-top:10px">مسح بيانات التجربة</button>' : ''}</div>`
+   : r.close ? `<div class="h"><h2>المتابعة</h2></div><div class="card"><div class="row"><div class="lb"><b>جاهزية الأجهزة</b><small>من فعّل الإشعارات ومن يحتاج ضبط جهازه</small></div><button class="btn pri" id="rdGo">عرض</button></div></div>` : ''}
   <p class="note" style="text-align:center">رادار المخاطر · ${esc(S.name)} · تصميم وتطوير Kaspersky</p>`;
   $('#out').onclick = () => ST.signOut();
   $('#repGo') && ($('#repGo').onclick = () => openReports());
@@ -555,6 +563,9 @@ function vMore(V) {
   $('#tvGo').onclick = () => { location.hash = '#tv'; };
   $('#tvCp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url); toast('نُسخ الرابط'); };
   $('#admGo') && ($('#admGo').onclick = () => adminSheet());
+  $('#rdGo') && ($('#rdGo').onclick = () => readinessSheet());
+  $('#qrGo') && ($('#qrGo').onclick = () => qrSheet());
+  $('#auGo') && ($('#auGo').onclick = () => auditSheet());
   $('#rst') && ($('#rst').onclick = () => { ST.resetDemo(); toast('مُسحت بيانات التجربة'); });
 }
 
@@ -569,17 +580,18 @@ function twice(b, msg, fn) {
 }
 async function adminSheet(keep) {
   let D;
-  try { D = await ST.adminData(); } catch (e) { return toast('تعذّر تحميل بيانات الإدارة — تأكد من نشر القواعد الجديدة', 'var(--l5)'); }
+  try { D = await ST.adminData(); D.claims = await ST.claims(); } catch (e) { return toast('تعذّر تحميل بيانات الإدارة — تأكد من نشر القواعد الجديدة', 'var(--l5)'); }
   const q0 = keep && keep.q || '';
   const devs = n => D.members.filter(m => !m.d && (m.name || '') === n);
   const names = new Set(roster.map(r => r.n));
   const orphans = D.members.filter(m => m.d || !names.has(m.name || ''));
   const posOpts = sel => ELEV_POS.map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(S.roles[k].t)}${S.roles[k].n ? ' — ' + esc(S.roles[k].n) : k === 'officer' ? ' — جميع العمليات' : ''}</option>`).join('');
   const row = r => {
-    const ds = devs(r.n), ev = ds.map(d => D.elev[d.id]).find(Boolean);
+    const ds = devs(r.n), ev = ds.map(d => D.elev[d.id]).find(Boolean), cl = D.claims[r.n];
     return `<div class="mb" data-n="${esc(r.n)}"><div class="mb-h"><div class="lb"><b>${esc(r.n)}</b><small>${esc(r.r || '—')}</small></div>
-      <div class="mb-s">${ev ? `<span class="tag up">${esc(S.roles[ev.pos].t)}</span>` : ''}<span class="tag ${ds.length ? 'on' : ''}">${ds.length ? `دخل من ${ds.length === 1 ? 'جهاز' : ds.length + ' أجهزة'}` : 'لم يدخل بعد'}</span></div></div>
+      <div class="mb-s">${ev ? `<span class="tag up">${esc(S.roles[ev.pos].t)}</span>` : ''}<span class="tag ${ds.length ? 'on' : ''}">${ds.length ? `دخل من ${ds.length === 1 ? 'جهاز' : ds.length + ' أجهزة'}` : 'لم يدخل بعد'}</span>${cl ? `<span class="tag lk">🔒 ${cl.multi ? 'محجوز · مسموح بعدة أجهزة' : 'محجوز لجهاز واحد'}</span>` : ''}</div></div>
       <div class="mb-a">${ds.length ? (ev ? `<button class="btn sm" data-dem>إلغاء الترقية</button>` : `<select class="inp sm" data-pos>${posOpts('officer')}</select><button class="btn sm pri" data-up>ترقية إلى مسؤول</button>`) : '<small class="mute" style="font-weight:700">تتاح الترقية بعد دخوله المنصة بجهازه</small>'}
+      ${cl ? `<button class="btn sm" data-cm>${cl.multi ? 'جهاز واحد فقط' : 'السماح بعدة أجهزة'}</button><button class="btn sm" data-cf>إلغاء الحجز</button>` : ''}
       <button class="btn sm red" data-del>حذف</button></div></div>`;
   };
   const sh = sheet(`<div class="sh-h"><h3>المنسوبون والصلاحيات</h3>${xBtn()}</div>
@@ -600,24 +612,155 @@ async function adminSheet(keep) {
     const again = () => adminSheet({ q: $('#mq', s).value });
     const bindRows = () => $$('.mb', s).forEach(el => {
       const n = el.dataset.n, ds = devs(n);
-      const up = $('[data-up]', el), dem = $('[data-dem]', el), del = $('[data-del]', el);
+      const up = $('[data-up]', el), dem = $('[data-dem]', el), del = $('[data-del]', el), cf = $('[data-cf]', el), cm = $('[data-cm]', el), cl = D.claims[n];
+      cf && twice(cf, 'تأكيد إلغاء الحجز', async () => { try { await ST.claimSet(n, null); ST.log('إلغاء حجز اسم', n); toast(`أُلغي حجز «${n}» — يحجزه أول جهاز يختاره`, 'var(--l1)', 6000); again(); } catch (e) { toast('تعذّر الإلغاء', 'var(--l5)'); } });
+      cm && (cm.onclick = async () => { try { await ST.claimSet(n, { multi: !cl.multi }); ST.log(cl.multi ? 'قصر الاسم على جهاز واحد' : 'السماح بعدة أجهزة', n); toast(cl.multi ? 'أصبح الاسم لجهاز واحد' : 'يمكن الآن اختيار الاسم من أكثر من جهاز', 'var(--l1)'); again(); } catch (e) { toast('تعذّر التعديل', 'var(--l5)'); } });
       up && twice(up, 'تأكيد الترقية', async () => { const pos = $('[data-pos]', el).value;
-        try { await Promise.all(ds.map(d => ST.elevate(d.id, pos, n))); toast(`رُقّي ${n} إلى ${S.roles[pos].t} — تظهر الصلاحيات عند فتحه المنصة`, 'var(--l1)', 6000); again(); } catch (e) { toast('تعذّرت الترقية', 'var(--l5)'); } });
-      dem && twice(dem, 'تأكيد الإلغاء', async () => { try { await Promise.all(ds.map(d => ST.demote(d.id))); toast('أُلغيت الترقية', 'var(--l1)'); again(); } catch (e) { toast('تعذّر الإلغاء', 'var(--l5)'); } });
+        try { await Promise.all(ds.map(d => ST.elevate(d.id, pos, n))); ST.log('ترقية إلى مسؤول', `${n} ← ${S.roles[pos].t}`); toast(`رُقّي ${n} إلى ${S.roles[pos].t} — تظهر الصلاحيات عند فتحه المنصة`, 'var(--l1)', 6000); again(); } catch (e) { toast('تعذّرت الترقية', 'var(--l5)'); } });
+      dem && twice(dem, 'تأكيد الإلغاء', async () => { try { await Promise.all(ds.map(d => ST.demote(d.id))); ST.log('إلغاء ترقية', n); toast('أُلغيت الترقية', 'var(--l1)'); again(); } catch (e) { toast('تعذّر الإلغاء', 'var(--l5)'); } });
       twice(del, 'تأكيد الحذف', async () => {
-        try { await Promise.all(ds.map(d => ST.removeDevice(d.id))); await ST.saveRoster(roster.filter(r => r.n !== n)); toast(`حُذف ${n}${ds.length ? ' وأُخرجت أجهزته' : ''}`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحذف', 'var(--l5)'); } });
+        try { await Promise.all(ds.map(d => ST.removeDevice(d.id))); await ST.claimSet(n, null).catch(() => { }); await ST.saveRoster(roster.filter(r => r.n !== n)); ST.log('حذف منسوب', n); toast(`حُذف ${n}${ds.length ? ' وأُخرجت أجهزته' : ''}`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحذف', 'var(--l5)'); } });
     });
     $('#mq', s).oninput = draw; draw();
     twice($('#gs', s), 'تأكيد تغيير الرمز', async () => { const k = $('#gk', s).value.trim();
       if (!/^[\w\u0600-\u06FF]{4,12}$/.test(k)) return toast('الرمز من 4 إلى 12 حرفًا أو رقمًا بلا مسافات', 'var(--l3)');
-      try { await ST.setGate(k); $('#gv', s).textContent = k; $('#gk', s).value = ''; toast('تغيّر رمز المدرسة — زوّد المنسوبين بالرمز الجديد', 'var(--l1)', 6000); } catch (e) { toast('تعذّر تغيير الرمز', 'var(--l5)'); } });
+      try { await ST.setGate(k); ST.log('تغيير رمز المدرسة', ''); $('#gv', s).textContent = k; $('#gk', s).value = ''; toast('تغيّر رمز المدرسة — زوّد المنسوبين بالرمز الجديد', 'var(--l1)', 6000); } catch (e) { toast('تعذّر تغيير الرمز', 'var(--l5)'); } });
     $('#aa', s).onclick = async () => { const n = $('#an', s).value.trim().replace(/\s+/g, ' '), r = $('#ar', s).value.trim();
       if (n.length < 3) return toast('اكتب الاسم', 'var(--l3)'); if (roster.some(x => x.n === n)) return toast('الاسم موجود في القائمة', 'var(--l3)');
-      try { await ST.saveRoster([...roster, { n, r }]); toast(`أُضيف ${n}`, 'var(--l1)'); setTimeout(() => adminSheet({ q: n }), 300); } catch (e) { toast('تعذّرت الإضافة', 'var(--l5)'); } };
-    $$('[data-rm]', s).forEach(b => twice(b, 'تأكيد الإزالة', async () => { try { await ST.removeDevice(b.dataset.rm); toast('أُزيل الجهاز', 'var(--l1)'); again(); } catch (e) { toast('تعذّرت الإزالة', 'var(--l5)'); } }));
+      if (n.includes('/')) return toast('لا يُسمح بالرمز / في الاسم', 'var(--l3)');
+      try { await ST.saveRoster([...roster, { n, r }]); ST.log('إضافة منسوب', n + (r ? ` (${r})` : '')); toast(`أُضيف ${n}`, 'var(--l1)'); setTimeout(() => adminSheet({ q: n }), 300); } catch (e) { toast('تعذّرت الإضافة', 'var(--l5)'); } };
+    $$('[data-rm]', s).forEach(b => twice(b, 'تأكيد الإزالة', async () => { try { await ST.removeDevice(b.dataset.rm); ST.log('إزالة جهاز', (D.members.find(m => m.id === b.dataset.rm) || {}).name || 'شاشة عرض'); toast('أُزيل الجهاز', 'var(--l1)'); again(); } catch (e) { toast('تعذّرت الإزالة', 'var(--l5)'); } }));
     $('#rsv', s).onclick = async () => {
-      const list = $('#rl', s).value.split('\n').map(l => l.split('\t')).map(([n, r]) => ({ n: (n || '').trim(), r: (r || '').trim() })).filter(x => x.n).slice(0, 300);
-      try { await ST.saveRoster(list); toast(`حُفظت القائمة (${list.length})`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحفظ', 'var(--l5)'); } };
+      const list = $('#rl', s).value.split('\n').map(l => l.split('\t')).map(([n, r]) => ({ n: (n || '').trim().replace(/\//g, '-'), r: (r || '').trim() })).filter(x => x.n).slice(0, 300);
+      try { await ST.saveRoster(list); ST.log('استيراد قائمة المنسوبين', `${list.length} اسمًا`); toast(`حُفظت القائمة (${list.length})`, 'var(--l1)'); setTimeout(again, 300); } catch (e) { toast('تعذّر الحفظ', 'var(--l5)'); } };
+  });
+  sh.classList.add('wide');
+}
+
+/* ---------- جاهزية الأجهزة ---------- */
+const DEV = { app: 'تطبيق أندرويد', ios: 'آيفون', aweb: 'متصفح أندرويد', pc: 'حاسب' };
+/* حالة جهاز: ok جاهز، warn يعمل لكن يحتاج ضبطًا، bad لن يصله الإنذار والمنصة مغلقة */
+function devState(r) {
+  if (!r) return { k: 'bad', t: 'لم يُسجَّل الجهاز بعد' };
+  if (r.dev === 'app') {
+    if (!r.an) return { k: 'bad', t: 'الإشعارات مغلقة في التطبيق' };
+    if (!r.android) return { k: 'bad', t: 'التطبيق لم يُسجَّل لاستقبال الإنذارات' };
+    if (!r.ab) return { k: 'warn', t: 'توفير البطارية قد يؤخر الإنذار' };
+    if (!r.af) return { k: 'warn', t: 'شاشة الإنذار الكاملة غير مسموحة' };
+    return { k: 'ok', t: 'صافرة كاملة والمنصة مغلقة' };
+  }
+  if (r.wp === 'on' || (r.web && !r.wp)) return { k: r.dev === 'ios' ? 'warn' : 'ok', t: r.dev === 'ios' ? 'إشعار عادي دون صافرة متكررة (قيود آيفون)' : 'الإشعارات مفعّلة' };
+  if (r.android && !r.dev) return { k: 'ok', t: 'تطبيق أندرويد' };
+  if (r.wp === 'home') return { k: 'bad', t: 'آيفون: لم تُضف المنصة للشاشة الرئيسية' };
+  if (r.wp === 'denied') return { k: 'bad', t: 'رُفض إذن الإشعارات في المتصفح' };
+  return { k: 'bad', t: 'الإشعارات غير مفعّلة' };
+}
+const RK = { ok: 3, warn: 2, bad: 1 };
+const seenAgo = t => { if (!t) return ''; const d = (Date.now() - t) / 864e5; return d < 1 ? 'ظهر اليوم' : d < 2 ? 'ظهر أمس' : `آخر ظهور منذ ${Math.floor(d)} أيام`; };
+async function readinessSheet(flt = 'all') {
+  let R; try { R = await ST.readiness(); } catch (e) { return toast('تعذّر تحميل الجاهزية', 'var(--l5)'); }
+  const byUid = Object.fromEntries(R.reach.map(r => [r.id, r]));
+  const people = roster.map(p => {
+    const ds = R.members.filter(m => !m.d && m.name === p.n).map(m => ({ m, r: byUid[m.id], st: devState(byUid[m.id]) }));
+    const best = ds.slice().sort((a, b) => RK[b.st.k] - RK[a.st.k])[0];
+    return { n: p.n, role: p.r, ds, k: best ? best.st.k : 'none', why: best ? best.st.t : 'لم يدخل المنصة بعد' };
+  });
+  const offs = R.reach.filter(r => r.pos && r.pos !== 'staff' && r.pos !== 'display' && !roster.some(p => p.n === r.name)).map(r => { const st = devState(r); return { n: r.name || S.roles[r.pos].n || S.roles[r.pos].t, role: S.roles[r.pos] ? S.roles[r.pos].t : '', ds: [{ r, st }], k: st.k, why: st.t }; });
+  const all = [...offs, ...people], cnt = k => all.filter(p => p.k === k).length;
+  const pct = all.length ? Math.round(cnt('ok') / all.length * 100) : 0;
+  const lab = { ok: 'جاهز', warn: 'يحتاج ضبطًا', bad: 'لن يصله الإنذار', none: 'لم يدخل' };
+  const list = all.filter(p => flt === 'all' || (flt === 'fix' ? p.k !== 'ok' : p.k === flt)).sort((a, b) => (RK[a.k] || 0) - (RK[b.k] || 0));
+  const sh = sheet(`<div class="sh-h"><h3>جاهزية الأجهزة</h3>${xBtn()}</div>
+  <div class="rd-top"><div class="rd-ring" style="--p:${pct}"><b>${pct}%</b><small>جاهز تمامًا</small></div>
+   <div class="rd-k">${['ok', 'warn', 'bad', 'none'].map(k => `<button class="rd-c ${k} ${flt === k ? 'on' : ''}" data-f="${k}"><b>${cnt(k)}</b><span>${lab[k]}</span></button>`).join('')}</div></div>
+  <p class="note">«جاهز» = يصله الإنذار بصوت حتى والمنصة مغلقة. تتحدّث الحالة كلما فتح المنسوب المنصة أو التطبيق.</p>
+  <div class="chips" style="margin:10px 0"><button data-f="all" class="${flt === 'all' ? 'on' : ''}">الكل (${all.length})</button><button data-f="fix" class="${flt === 'fix' ? 'on' : ''}">غير الجاهزين (${all.length - cnt('ok')})</button><button id="rdCp">نسخ قائمة غير الجاهزين للواتساب</button></div>
+  <div>${list.map(p => `<div class="rd-row ${p.k}"><i></i><div class="lb"><b>${esc(p.n)}</b><small>${esc(p.role || '')}${p.role ? ' · ' : ''}${esc(p.why)}</small></div>
+    <div class="rd-d">${p.ds.map(d => `<span class="tag ${d.st.k}" title="${esc(d.st.t)}">${esc(DEV[(d.r || {}).dev] || (d.r && d.r.android ? 'تطبيق أندرويد' : d.r && d.r.web ? 'متصفح' : 'جهاز'))}${d.r && d.r.seen ? ' · ' + seenAgo(d.r.seen) : ''}</span>`).join('')}</div></div>`).join('') || '<div class="card empty">لا يوجد</div>'}</div>`, s => {
+    $$('[data-f]', s).forEach(b => b.onclick = () => readinessSheet(b.dataset.f));
+    $('#rdCp', s).onclick = () => {
+      const tips = { 'لم يدخل المنصة بعد': 'ادخل المنصة برمز المدرسة واختر اسمك', 'آيفون: لم تُضف المنصة للشاشة الرئيسية': 'من Safari: مشاركة ← إضافة إلى الشاشة الرئيسية، ثم فعّل الإشعارات', 'توفير البطارية قد يؤخر الإنذار': 'من إعدادات التطبيق: استثناء من توفير البطارية', 'الإشعارات غير مفعّلة': 'الإعدادات ← إشعارات الجوال ← تفعيل الإشعارات' };
+      const txt = `🔔 رادار المخاطر — ${S.name}\nنرجو ضبط أجهزتكم ليصلكم الإنذار فورًا:\n\n` + all.filter(p => p.k !== 'ok').map(p => `• ${p.n}: ${p.why}${tips[p.why] ? ` ← ${tips[p.why]}` : ''}`).join('\n');
+      navigator.clipboard ? navigator.clipboard.writeText(txt).then(() => toast('نُسخت القائمة — الصقها في مجموعة الواتساب', 'var(--l1)')) : toast('النسخ غير متاح على هذا الجهاز', 'var(--l3)');
+    };
+  });
+  sh.classList.add('wide');
+}
+
+/* ---------- ملصقات QR للمواقع ---------- */
+const QR_GROUPS = [['cls', 'الفصول'], ['lrn', 'القاعات التعليمية'], ['adm', 'المكاتب الإدارية'], ['hlt', 'الصحة والأمن'], ['srv', 'الخدمات ودورات المياه', ['srv', 'wc', 'grd']], ['cor', 'الممرات والدرج', ['cor', 'stair']], ['yard', 'الساحات والصالة والبوابات', ['yard', 'gym', 'gate', 'assembly']]];
+function qrSVG(text, size) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 2; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n + m * 2} ${n + m * 2}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0B1730"/></svg>`;
+}
+function qrSheet() {
+  const st = { fl: new Set(S.floors.map(f => f.id)), gr: new Set(QR_GROUPS.map(g => g[0])), size: 'a4' };
+  const types = g => (QR_GROUPS.find(x => x[0] === g)[2]) || [g];
+  const pick = () => S.floors.filter(f => st.fl.has(f.id)).flatMap(f => f.z.filter(z => [...st.gr].some(g => types(g).includes(z.t))));
+  const sh = sheet(`<div class="sh-h"><h3>ملصقات QR للمواقع</h3>${xBtn()}</div>
+  <p style="font-weight:700;line-height:1.8">يُلصق على باب كل موقع. يمسحه المنسوب بكاميرا الجوال فيفتح نموذج البلاغ والموقع محدد مسبقًا.</p>
+  <div class="fld"><span>الأدوار</span><div class="chips" id="qf">${S.floors.map(f => `<button data-v="${f.id}" class="on">${esc(f.n)}</button>`).join('')}</div></div>
+  <div class="fld"><span>المواقع</span><div class="chips" id="qg">${QR_GROUPS.map(g => `<button data-v="${g[0]}" class="on">${g[1]}</button>`).join('')}</div></div>
+  <div class="fld"><span>الحجم</span><div class="seg" id="qs" style="max-width:420px"><button data-v="a4" class="on">ملصق A4 (موقع في الصفحة)</button><button data-v="a6">بطاقات (4 في الصفحة)</button></div></div>
+  <div class="card" id="qn" style="font-weight:800"></div>
+  <button class="btn pri blk" id="qp" style="margin-top:12px">معاينة وطباعة · حفظ PDF</button>
+  <p class="note">للحفظ PDF: اختر «حفظ بتنسيق PDF» من نافذة الطباعة. ${ST.native() ? 'الطباعة غير متاحة داخل تطبيق أندرويد — افتح المنصة من المتصفح أو الحاسب.' : 'يُفضّل الحاسب للطباعة.'}</p>`, s => {
+    const upd = () => { const n = pick().length; $('#qn', s).textContent = `${n} موقعًا · ${st.size === 'a4' ? n : Math.ceil(n / 4)} صفحة`; };
+    const tog = (id, set) => $$('#' + id + ' button', s).forEach(b => b.onclick = () => { set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); b.classList.toggle('on'); upd(); });
+    tog('qf', st.fl); tog('qg', st.gr);
+    $$('#qs button', s).forEach(b => b.onclick = () => { st.size = b.dataset.v; $$('#qs button', s).forEach(x => x.classList.toggle('on', x === b)); upd(); });
+    $('#qp', s).onclick = () => { const zs = pick(); if (!zs.length) return toast('اختر مواقع أولًا', 'var(--l3)'); printQR(zs, st.size); };
+    upd();
+  });
+  sh.classList.add('wide');
+}
+function printQR(zs, size) {
+  if (!window.qrcode) return toast('تعذّر تحميل مولّد الرموز', 'var(--l5)');
+  const base = location.href.split('#')[0];
+  const card = z => {
+    const url = base + '#' + z.c;
+    if (size === 'a6') return `<div class="qc"><div class="qc-h">${MARK}<div><b>رادار المخاطر</b><small>${esc(S.name)}</small></div></div><div class="qc-z">${esc(z.n)}</div><div class="qc-f">${esc(z.f.n)}</div>${qrSVG(url, 210)}<div class="qc-t">امسح للإبلاغ عن خطر هنا</div><div class="qc-c">${z.c}</div></div>`;
+    return `<section class="qp"><header>${MARK}<div><b>رادار المخاطر</b><small>${esc(S.name)} · ${esc(S.city)}</small></div><span>${z.c}</span></header>
+      <h2>هل لاحظت خطرًا هنا؟</h2><div class="qp-z">${esc(z.n)}</div><div class="qp-f">${esc(z.f.n)}</div>
+      <div class="qp-q"><i></i><i></i><i></i><i></i>${qrSVG(url, 380)}</div>
+      <ol><li><b>١</b>امسح الرمز بكاميرا الجوال</li><li><b>٢</b>اختر نوع الخطر</li><li><b>٣</b>أرسل — يصل فورًا لفريق الأمن والسلامة</li></ol>
+      <div class="qp-sos"><b>SOS</b> في الحالات الحرجة استخدم زر الاستغاثة في المنصة</div>
+      <footer><span>الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</span><span>تصميم وتطوير Kaspersky</span></footer></section>`;
+  };
+  const pages = size === 'a6' ? Array.from({ length: Math.ceil(zs.length / 4) }, (_, i) => `<section class="qg">${zs.slice(i * 4, i * 4 + 4).map(card).join('')}</section>`).join('') : zs.map(card).join('');
+  $('#qrPrint') && $('#qrPrint').remove();
+  const d = document.createElement('div'); d.id = 'qrPrint'; d.innerHTML = `<div class="qr-bar"><b>${zs.length} ملصقًا</b><button class="btn pri" id="qrDo">طباعة · حفظ PDF</button><button class="btn" id="qrX">إغلاق</button></div><div class="qr-pages">${pages}</div>`;
+  document.body.appendChild(d); document.body.classList.add('qr-open'); closeSheet();
+  const close = () => { d.remove(); document.body.classList.remove('qr-open'); };
+  $('#qrX').onclick = close; $('#qrDo').onclick = () => window.print();
+  ST.log('توليد ملصقات QR', `${zs.length} موقعًا`);
+}
+
+/* ---------- سجل العمليات ---------- */
+async function auditSheet(range) {
+  const day = 864e5, sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
+  const R = range || { k: '30', from: sod(Date.now()) - 29 * day, to: sod(Date.now()) + day };
+  let list; try { list = await ST.auditList(R.from, R.to); } catch (e) { return toast('تعذّر تحميل السجل — تأكد من نشر القواعد الجديدة', 'var(--l5)'); }
+  const iso = t => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const pre = [['1', 'اليوم'], ['7', '7 أيام'], ['30', '30 يومًا'], ['all', 'الكل']];
+  const sh = sheet(`<div class="sh-h"><h3>سجل العمليات</h3>${xBtn()}</div>
+  <p class="mute" style="font-weight:700;margin-bottom:10px">عمليات مدير النظام: الإضافة والحذف والترقية وتغيير الرمز وحجز الأسماء وحذف البيانات.</p>
+  <div class="chips">${pre.map(([k, t]) => `<button data-p="${k}" class="${R.k === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="adm-in"><label class="fld" style="margin:0;flex:1"><span>من</span><input class="inp" type="date" id="af" value="${iso(R.from)}"></label><label class="fld" style="margin:0;flex:1"><span>إلى</span><input class="inp" type="date" id="at" value="${iso(R.to - day)}"></label><button class="btn" id="ago" style="align-self:flex-end">عرض</button></div>
+  <div class="h"><h2>${list.length} عملية</h2>${list.length ? `<label class="au-all"><input type="checkbox" id="aa"> تحديد الكل</label>` : ''}</div>
+  <div class="card au">${list.length ? list.map(a => `<label class="au-r"><input type="checkbox" value="${a.id}"><div><b>${esc(a.act)}</b>${a.t ? ` <span>${esc(a.t)}</span>` : ''}<small>${esc(a.byName || 'مدير النظام')} · ${new Date(a.at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })} · ${clock(a.at)}</small></div></label>`).join('') : '<div class="empty">لا توجد عمليات في هذه الفترة</div>'}</div>
+  ${list.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn red" id="adS" disabled>حذف المحدد</button><button class="btn red" id="adA">حذف كل عمليات الفترة (${list.length})</button></div>` : ''}`, s => {
+    $$('[data-p]', s).forEach(b => b.onclick = () => { const k = b.dataset.p, t = sod(Date.now()) + day; auditSheet(k === 'all' ? { k, from: 0, to: t } : { k, from: t - (+k) * day, to: t }); });
+    $('#ago', s).onclick = () => { const f = $('#af', s).value, t = $('#at', s).value; if (!f || !t) return; auditSheet({ k: 'c', from: +new Date(f + 'T00:00'), to: +new Date(t + 'T00:00') + day }); };
+    const boxes = () => $$('.au-r input', s), selIds = () => boxes().filter(x => x.checked).map(x => x.value);
+    const sync = () => { const b = $('#adS', s); if (b) { const n = selIds().length; b.disabled = !n; b.textContent = n ? `حذف المحدد (${n})` : 'حذف المحدد'; } };
+    boxes().forEach(x => x.onchange = sync);
+    $('#aa', s) && ($('#aa', s).onchange = e => { boxes().forEach(x => x.checked = e.target.checked); sync(); });
+    const del = async ids => { try { await ST.auditDelete(ids); await ST.log('حذف من سجل العمليات', `${ids.length} عملية`); toast(`حُذفت ${ids.length} عملية`, 'var(--l1)'); auditSheet(R); } catch (e) { toast('تعذّر الحذف', 'var(--l5)'); } };
+    $('#adS', s) && twice($('#adS', s), 'تأكيد الحذف', () => del(selIds()));
+    $('#adA', s) && twice($('#adA', s), 'تأكيد حذف الفترة كاملة', () => del(list.map(a => a.id)));
   });
   sh.classList.add('wide');
 }

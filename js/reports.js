@@ -199,7 +199,7 @@ window.REPORTS = (() => {
       const n = aIds.length + eIds.length; if (!n) return;
       const w = prompt(`سيُحذف ${aIds.length} بلاغ و${eIds.length} تمرين نهائيًا.\nللتأكيد اكتب: حذف`);
       if ((w || '').trim() !== 'حذف') return;
-      try { await STORE.purge(aIds, eIds); ctx.toast(`حُذف ${n} عنصر`, 'var(--l1)'); load(); }
+      try { await STORE.purge(aIds, eIds); STORE.log('حذف بيانات من التقارير', `${aIds.length} بلاغ و${eIds.length} إخلاء`); ctx.toast(`حُذف ${n} عنصر`, 'var(--l1)'); load(); }
       catch (e) { ctx.toast('تعذّر الحذف — تأكد من تحديث قواعد Firebase', 'var(--l5)'); }
     };
     const ds = $('#delSel', root); ds && (ds.onclick = () => del([...sel.a], [...sel.e]));

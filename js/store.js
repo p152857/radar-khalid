@@ -10,7 +10,7 @@ window.STORE = (() => {
   const D = {
     key: 'rk.demo.' + SCHOOL.id, bc: null,
     load() { try { return JSON.parse(localStorage.getItem(this.key)) || {} } catch (e) { return {} } },
-    data() { const d = this.load(); d.alerts ||= {}; d.acks ||= {}; d.evac ||= {}; d.roll ||= {}; d.roster ||= DEMO_ROSTER; d.members ||= {}; d.elev ||= {}; d.gate ||= '1234'; return d; },
+    data() { const d = this.load(); d.alerts ||= {}; d.acks ||= {}; d.evac ||= {}; d.roll ||= {}; d.roster ||= DEMO_ROSTER; d.members ||= {}; d.elev ||= {}; d.gate ||= '1234'; d.claims ||= {}; d.audit ||= {}; d.reach ||= {}; return d; },
     put(d) { localStorage.setItem(this.key, JSON.stringify(d)); this.push(d); try { this.bc && this.bc.postMessage(1) } catch (e) { } },
     push(d = this.data()) {
       emit('alerts', Object.entries(d.alerts).map(([id, a]) => ({ id, ...a })).sort((a, b) => b.at - a.at));
@@ -80,6 +80,10 @@ window.STORE = (() => {
       /* تغيّر رمز المدرسة: يبقى الحساب نفسه ويُطلب الرمز الجديد */
       const ok = await F.getDocFromServer(doc('meta', 'roster')).then(() => true).catch(e => !/permission/i.test(e.code || e.message || ''));
       if (!ok) { user.stale = true; emit('auth', user); return; }
+      if (!md.d && md.name) {
+        /* الأسماء المختارة قبل ميزة الحجز: يُحجز الاسم لهذا الجهاز إن لم يكن محجوزًا */
+        F.getDoc(doc('claims', md.name)).then(c => { if (!c.exists()) return F.setDoc(doc('claims', md.name), { uid: u.uid, name: md.name, at: Date.now() }); }).catch(() => { });
+      }
       if (!md.d) {
         const e = await F.getDoc(doc('elev', u.uid)).catch(() => null);
         if (e && e.exists() && SCHOOL.roles[e.data().pos]) {
@@ -97,6 +101,7 @@ window.STORE = (() => {
     listen(); emit('auth', user);
     if (localStorage.getItem('rk.push') && window.Notification && Notification.permission === 'granted') setTimeout(() => window.STORE.reach('web'), 2000);
     if (window.RadarNative) STORE.registerNative && setTimeout(() => window.STORE.registerNative().catch(() => { }), 1000);
+    setTimeout(() => window.STORE.seen(), 3500);
   }
 
   return {
@@ -121,7 +126,7 @@ window.STORE = (() => {
         const e = d.elev[user.uid]; if (e && SCHOOL.roles[e.pos]) Object.assign(user, { pos: e.pos, official: true, elevated: true });
         D.put(d);
       }
-      sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); D.push();
+      sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); D.push(); setTimeout(() => window.STORE.seen(), 400);
     },
     async staffJoin(code, display) {
       const { A, F } = fb;
@@ -133,9 +138,24 @@ window.STORE = (() => {
       } catch (e) { await A.signOut(fb.auth).catch(() => { }); throw e; }
       finally { joining = false; }
     },
+    /* حجز الاسم: أول جهاز يختار الاسم يحجزه، ولا يختاره جهاز آخر إلا إذا سمح مدير النظام بعدة أجهزة أو ألغى الحجز */
+    async claims() {
+      if (demo) return D.data().claims;
+      const r = await fb.F.getDocs(col('claims')).catch(() => null); const m = {}; r && r.docs.forEach(x => m[x.id] = x.data()); return m;
+    },
     async setName(name) {
-      if (demo) { user.name = name; sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); return; }
-      const { F } = fb; const m = await F.getDoc(doc('members', user.uid));
+      if (demo) {
+        const d = D.data(), c = d.claims[name];
+        if (c && c.uid !== user.uid && !c.multi) { const e = new Error('claimed'); e.code = 'claimed'; throw e; }
+        if (!c) d.claims[name] = { uid: user.uid, name, at: Date.now() };
+        d.members[user.uid] = { ...(d.members[user.uid] || {}), name, at: Date.now() }; D.put(d);
+        user.name = name; sessionStorage.setItem('rk.user', JSON.stringify(user)); emit('auth', user); return;
+      }
+      const { F } = fb, cr = doc('claims', name);
+      const c = await F.getDoc(cr);
+      if (c.exists() && c.data().uid !== user.uid && !c.data().multi) { const e = new Error('claimed'); e.code = 'claimed'; throw e; }
+      if (!c.exists()) await F.setDoc(cr, { uid: user.uid, name, at: Date.now() });
+      const m = await F.getDoc(doc('members', user.uid));
       await F.setDoc(doc('members', user.uid), { ...m.data(), name });
       user.name = name; user.pending = false; emit('auth', user);
     },
@@ -234,8 +254,10 @@ window.STORE = (() => {
     },
     /* حذف جهاز منسوب: عضويته وترقيته وأجهزة إشعاره */
     async removeDevice(uid) {
-      if (demo) { const d = D.data(); delete d.members[uid]; delete d.elev[uid]; D.put(d); return; }
+      if (demo) { const d = D.data(); delete d.members[uid]; delete d.elev[uid]; Object.keys(d.claims).forEach(k => d.claims[k].uid === uid && delete d.claims[k]); D.put(d); return; }
       const { F } = fb;
+      const cl = await F.getDocs(F.query(col('claims'), F.where('uid', '==', uid))).catch(() => null);
+      cl && await Promise.all(cl.docs.map(x => F.deleteDoc(x.ref).catch(() => { })));
       await Promise.all([doc('elev', uid), doc('push', uid + '_web'), doc('push', uid + '_android'), doc('reach', uid)].map(r => F.deleteDoc(r).catch(() => { })));
       await F.deleteDoc(doc('members', uid));
     },
@@ -267,10 +289,47 @@ window.STORE = (() => {
       for (const e of evacIds) { const r = await F.getDocs(F.query(col('roll'), F.where('e', '==', e))); r.docs.forEach(x => refs.push(x.ref)); }
       for (let i = 0; i < refs.length; i += 400) { const b = F.writeBatch(fb.db); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); }
     },
-    /* جاهزية الأجهزة: يُسجَّل نوع الإشعارات المفعّلة دون أي رموز */
-    async reach(kind) {
-      if (demo || !user) return;
-      try { await fb.F.setDoc(doc('reach', user.uid), { pos: user.pos, name: (user.name || '').slice(0, 40), [kind]: true, at: Date.now() }, { merge: true }); } catch (e) { }
+    /* جاهزية الأجهزة: يُسجَّل نوع الجهاز وحالة الإشعارات وتوفير البطارية وآخر ظهور — دون أي رموز */
+    async reach(kind) { return this.seen({ [kind]: true }); },
+    async seen(extra = {}) {
+      if (!user || user.pos === 'display') return;
+      const ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua), nat = !!window.RadarNative;
+      const r = { pos: user.pos, name: (user.name || '').slice(0, 40), seen: Date.now(), dev: nat ? 'app' : ios ? 'ios' : /Android/i.test(ua) ? 'aweb' : 'pc', ...extra };
+      if (nat) { try { const s = JSON.parse(RadarNative.status()); Object.assign(r, { an: !!s.notif, ab: !!s.battery, af: !!s.fsi, android: !!s.token }); } catch (e) { } }
+      else if (window.Notification) {
+        const st = (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 1 : 0;
+        r.wp = Notification.permission === 'granted' ? (localStorage.getItem('rk.push') ? 'on' : 'off') : Notification.permission === 'denied' ? 'denied' : (ios && !st ? 'home' : 'off');
+        if (r.wp !== 'on') r.web = false;
+      } else r.wp = ios ? 'home' : 'none';
+      if (demo) { const d = D.data(); d.reach[user.uid] = { ...(d.reach[user.uid] || {}), ...r, at: Date.now() }; D.put(d); return; }
+      try { await fb.F.setDoc(doc('reach', user.uid), { ...r, at: Date.now() }, { merge: true }); } catch (e) { }
+    },
+    async readiness() {
+      if (demo) { const d = D.data(); return { reach: Object.entries(d.reach).map(([id, r]) => ({ id, ...r })), members: Object.entries(d.members).map(([id, m]) => ({ id, ...m })), claims: d.claims }; }
+      const { F } = fb, opt = async n => { try { return (await F.getDocs(col(n))).docs.map(x => ({ id: x.id, ...x.data() })); } catch (e) { return []; } };
+      const [reach, members, cl] = await Promise.all([opt('reach'), opt('members'), opt('claims')]);
+      return { reach, members, claims: Object.fromEntries(cl.map(c => [c.id, c])) };
+    },
+    /* ---- حجوزات الأسماء (مدير النظام) ---- */
+    async claimSet(name, patch) {
+      if (demo) { const d = D.data(); if (patch === null) delete d.claims[name]; else d.claims[name] = { ...(d.claims[name] || { name, at: Date.now() }), ...patch }; D.put(d); return; }
+      if (patch === null) return fb.F.deleteDoc(doc('claims', name));
+      await fb.F.setDoc(doc('claims', name), patch, { merge: true });
+    },
+    /* ---- سجل العمليات ---- */
+    async log(act, t = '') {
+      const rec = { act, t: String(t).slice(0, 120), by: user.uid, byName: (user.name || '').slice(0, 40), at: Date.now() };
+      if (demo) { const d = D.data(); d.audit[id()] = rec; D.put(d); return; }
+      try { await fb.F.addDoc(col('audit'), rec); } catch (e) { }
+    },
+    async auditList(from, to) {
+      if (demo) return Object.entries(D.data().audit).map(([i, a]) => ({ id: i, ...a })).filter(a => a.at >= from && a.at < to).sort((a, b) => b.at - a.at);
+      const { F } = fb, r = await F.getDocs(F.query(col('audit'), F.where('at', '>=', from), F.where('at', '<', to), F.orderBy('at', 'desc')));
+      return r.docs.map(x => ({ id: x.id, ...x.data() }));
+    },
+    async auditDelete(ids) {
+      if (demo) { const d = D.data(); ids.forEach(i => delete d.audit[i]); D.put(d); return; }
+      const { F } = fb; for (let i = 0; i < ids.length; i += 400) { const b = F.writeBatch(fb.db); ids.slice(i, i + 400).forEach(x => b.delete(doc('audit', x))); await b.commit(); }
     }
   };
 })();
