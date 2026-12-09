@@ -32,7 +32,11 @@ const NI = {
   tv: '<rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
   drill: '<circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2M10 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'
+  x: '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  route: '<circle cx="6" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.5 3"/><path d="M15 1.5l3 2.5-3 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  radar: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/><path d="M12 12l7-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  plans: '<path d="M3 4h18v16H3zM3 11h8M11 4v16M11 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  mix: '<path d="M3 4h18v16H3zM9 4v16M16 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
 };
 const ni = (k, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24">${NI[k]}</svg>`;
 const MARK = `<svg class="mk" viewBox="0 0 60 60"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DD6D0"/><stop offset="1" stop-color="#2C7BE5"/></linearGradient></defs>
@@ -224,11 +228,15 @@ function planSVG(f, opts = {}) {
   const vb = rt && f.id !== 'G' ? f.vb.split(' ').map(Number).map((v, i) => i < 2 ? v - 30 : v + 60).join(' ') : f.vb;
   return `<svg viewBox="${vb}" font-family="Cairo"${rt ? ' class="evm"' : ''}>${f.id === 'G' ? '<rect x="10" y="10" width="1052" height="590" rx="14" fill="#0A1322" stroke="#22304D" stroke-dasharray="10 6"/>' : ''}${zs.join('')}${rt ? '' : ent}${rt}</svg>`;
 }
+/* إظهار مسارات الإخلاء على المخططات: يتذكره كل جهاز، ويُفرض تلقائيًا أثناء الإخلاء */
+let rtOn = localStorage.getItem('rk.rt') === '1';
+const rtBtn = (on, id = 'rtT') => `<button class="rt-tg ${on ? 'on' : ''}" id="${id}" aria-pressed="${on}" title="${on ? 'إخفاء' : 'إظهار'} مسارات الإخلاء">${ni('route', 20)}<span>${on ? 'إخفاء المسارات' : 'المسارات'}</span></button>`;
 function vMap(V) {
-  const f = S.floors.find(x => x.id === floor);
-  V.innerHTML = `<div class="ftabs">${S.floors.map(x => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>
-  <div class="plan">${planSVG(f)}</div><p class="mute" style="font-size:13px;font-weight:700;margin-top:8px">اضغط على أي موقع لعرض حالته أو الإبلاغ عن خطر فيه. المواقع الوامضة فيها بلاغات قائمة بلون درجتها.</p>`;
+  const f = S.floors.find(x => x.id === floor), ev = activeEvac(), on = rtOn || !!ev;
+  V.innerHTML = `<div class="ftabs-w"><div class="ftabs">${S.floors.map(x => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>${rtBtn(on)}</div>
+  <div class="plan${on ? ' rt-plan' : ''}">${planSVG(f, on ? { routes: { hz: evHz(ev) } } : {})}</div><p class="mute" style="font-size:13px;font-weight:700;margin-top:8px">${on ? 'المسارات تتجه من كل موقع إلى أقرب مخرج ثم إلى نقطة التجمع في الملاعب. ' : ''}اضغط على أي موقع لعرض حالته أو الإبلاغ عن خطر فيه. المواقع الوامضة فيها بلاغات قائمة بلون درجتها.</p>`;
   $$('.ftabs button', V).forEach(b => b.onclick = () => { floor = b.dataset.f; render(); });
+  $('#rtT', V).onclick = () => { if (ev) return toast('المسارات تظهر تلقائيًا أثناء الإخلاء', 'var(--acc)'); rtOn = !rtOn; localStorage.setItem('rk.rt', rtOn ? '1' : '0'); render(); };
   $$('.z', V).forEach(g => g.onclick = () => { selZone = g.dataset.z; zoneSheet(selZone); render(); });
 }
 function zoneSheet(c) {
@@ -446,7 +454,7 @@ async function startDrill() {
   <button class="btn red blk" id="dg" style="margin-top:14px">بدء التمرين الآن</button>`, s => $('#dg', s).onclick = async e => { e.target.disabled = true; try { await ST.startEvac({ drill: true, total: CLASSES.length }); closeSheet(); go('evac'); } catch (x) { toast('تعذّر البدء', 'var(--l5)'); e.target.disabled = false; } });
 }
 /* ---------- مسارات الإخلاء ---------- */
-let rtFloor = 'G', rtSel = null;
+let rtFloor = 'G', rtSel = null, rtHide = false;
 const evHz = ev => { if (!ev || !ev.alertId) return null; const a = alerts.find(x => x.id === ev.alertId); return a && ZONES[a.z] ? a.z : null; };
 function routesBlock(box, ev) {
   if (!window.ROUTES) return;
@@ -456,13 +464,14 @@ function routesBlock(box, ev) {
   const ds = rtSel && ROUTES.describe(f.id, rtSel, ZONES, hz);
   const opts = f.z.filter(z => !['cor', 'stair', 'assembly', 'gate'].includes(z.t) && !z.ring && !(f.id === 'G' && z.y >= 520));
   box.innerHTML = `<div class="rt-head"><div><h2>مسارات الإخلاء إلى نقطة التجمع</h2><p>اتبع لون مسارك إلى أقرب مخرج${hz ? ' — المسارات تتجنّب موقع الخطر' : ''}</p></div>
-    <select class="inp" id="rtS"><option value="">مسار فصلي أو موقعي…</option>${opts.map(z => `<option value="${z.c}" ${z.c === rtSel ? 'selected' : ''}>${esc(z.n)}</option>`).join('')}</select></div>
+    <div class="rt-ctl">${rtBtn(!rtHide, 'rtH')}<select class="inp" id="rtS"${rtHide ? ' disabled' : ''}><option value="">مسار فصلي أو موقعي…</option>${opts.map(z => `<option value="${z.c}" ${z.c === rtSel ? 'selected' : ''}>${esc(z.n)}</option>`).join('')}</select></div></div>
    <div class="ftabs">${fl.map(x => `<button data-rf="${x.id}" class="${x.id === f.id ? 'on' : ''}">${esc(x.n)}${hz && ZONES[hz].f.id === x.id ? '<i style="background:var(--l5)"></i>' : ''}</button>`).join('')}</div>
-   <div class="plan rt-plan">${planSVG(f, { routes: { hz, sel: rtSel, count: ev ? `${rep} من ${tot} فصلًا وصل` : '' } })}</div>
-   ${ds ? `<div class="rt-steps" style="--c:${ds.c}">${ds.steps.map((t, i) => `<span>${esc(t)}</span>${i < ds.steps.length - 1 ? '<i>←</i>' : ''}`).join('')}</div>`
+   <div class="plan${rtHide ? '' : ' rt-plan'}">${planSVG(f, rtHide ? {} : { routes: { hz, sel: rtSel, count: ev ? `${rep} من ${tot} فصلًا وصل` : '' } })}</div>
+   ${rtHide ? '' : ds ? `<div class="rt-steps" style="--c:${ds.c}">${ds.steps.map((t, i) => `<span>${esc(t)}</span>${i < ds.steps.length - 1 ? '<i>←</i>' : ''}`).join('')}</div>`
         : `<div class="rt-leg">${({ G: [['1', 'المخرج الشرقي'], ['2', 'المخرج الشمالي'], ['3', 'المخرج الجنوبي']], F2: [['s', 'الدرج ثم مخرج الدور الأول']], F3: [['s', 'الدرج ثم مخرج الدور الأول']], S1: [['1', 'مخرج الصالة ثم الملاعب']], S2: [['s', 'بيت الدرج إلى الأسفل']] }[f.id] || []).map(([k, t]) => `<span style="--c:${ROUTES.color[k]}"><b>${k === 's' ? '⇣' : k}</b>${t}</span>`).join('')}<span class="hint">اضغط على أي فصل لإبراز مساره</span></div>`}`;
   $$('[data-rf]', box).forEach(b => b.onclick = () => { rtFloor = b.dataset.rf; rtSel = null; routesBlock(box, ev); });
   $('#rtS', box).onchange = e => { rtSel = e.target.value || null; routesBlock(box, ev); };
+  $('#rtH', box).onclick = () => { rtHide = !rtHide; routesBlock(box, ev); };
   $$('.z', box).forEach(g => g.onclick = () => { const c = g.dataset.z; if (opts.some(z => z.c === c)) { rtSel = rtSel === c ? null : c; routesBlock(box, ev); } });
 }
 function routesSheet() { const s = sheet(`<div class="sh-h"><h3>معاينة مسارات الإخلاء</h3>${xBtn()}</div><div id="rtB"></div>`, s => routesBlock($('#rtB', s), null)); s.classList.add('wide'); }
@@ -672,29 +681,51 @@ function pushNudge() {
 }
 /* ================= شاشة العرض ================= */
 let tvFloor = 0, tvRot = null;
+/* شاشة العرض: ثلاث حالات — الرادار، المخططات، المختلطة. أثناء الإخلاء تظهر المسارات تلقائيًا وتختفي بعده */
+let tvMode = localStorage.getItem('rk.tvm') || 'mix', tvRt = localStorage.getItem('rk.tvrt') === '1', tvHold = 0;
+const TVM = [['radar', 'الرادار'], ['plans', 'المخططات'], ['mix', 'المختلطة']];
 function tvShell() {
   document.body.classList.add('tv'); const T = $('#tv'); T.classList.remove('hide');
-  T.innerHTML = `<div class="th">${MARK}<div class="tvt"><b>${esc(S.name)}</b><div class="mute" style="font-weight:700">رادار المخاطر · ${esc(S.city)}</div></div><span class="pill tvp" id="tvP"></span><div class="clock" id="tvC"></div>${me().pos !== 'display' ? `<button class="btn" id="tvX">خروج</button>` : ''}</div>
-  <div class="tb3"><div class="col" id="tv1"></div><div class="col" id="tv2"></div><div class="col" id="tv3"></div></div>`;
+  T.innerHTML = `<div class="th">${MARK}<div class="tvt"><b>${esc(S.name)}</b><div class="mute" style="font-weight:700">رادار المخاطر · ${esc(S.city)}</div></div><span class="pill tvp" id="tvP"></span>
+   <div class="tvm" id="tvM">${TVM.map(([k, t]) => `<button data-m="${k}" title="حالة ${t}">${ni(k, 22)}<span>${t}</span></button>`).join('')}</div>
+   <div class="clock" id="tvC"></div>${me().pos !== 'display' ? `<button class="btn" id="tvX">خروج</button>` : ''}</div>
+  <div id="tvB"></div>`;
   $('#tvX') && ($('#tvX').onclick = () => { history.replaceState(null, '', location.pathname); shell(); });
+  $$('#tvM button').forEach(b => b.onclick = () => { tvMode = b.dataset.m; localStorage.setItem('rk.tvm', tvMode); A.play('tap'); tvRender(); });
   if (!A.armed) { const g = document.createElement('div'); g.id = 'tvArm'; g.textContent = '🔈 اضغط لتفعيل الصافرة والقراءة على هذه الشاشة'; g.onclick = () => { A.arm(); g.remove(); }; document.body.appendChild(g); }
-  clearInterval(tvRot); tvRot = setInterval(() => { if (!live().length) { tvFloor = (tvFloor + 1) % S.floors.length; tvRender(); } }, 12e3);
+  /* تدوير الأدوار كل 12 ثانية: دائمًا أثناء الإخلاء (لعرض مسارات كل دور)، وعند عدم وجود بلاغات في غيره */
+  clearInterval(tvRot); tvRot = setInterval(() => { if (Date.now() < tvHold) return; if (activeEvac() || !live().length) { tvFloor = (tvFloor + 1) % S.floors.length; tvRender(); } }, 12e3);
   tvRender();
 }
 function tvRender() {
-  if (!$('#tv1')) return;
+  const B = $('#tvB'); if (!B) return;
   const th = threat(), L = H.L[th.l], lv = live(), ev = activeEvac();
   const P = $('#tvP'); P.style.setProperty('--c', L.c); P.innerHTML = `<i></i>${L.n}${th.n ? ' · ' + th.n + ' بلاغ' : ''}`;
-  $('#tv1').innerHTML = `<div class="card tvth" style="--c:${L.c}">${radarSVG(1)}<div class="tvl"><div class="tvk">مستوى الخطر</div><div class="tvn" style="color:${L.c}">${L.n}</div><div class="tvs">${th.n ? th.n + ' بلاغ قائم' : L.s}</div></div></div>
-   <div class="card"><div class="cnt tvc" style="margin:0">${[5, 4, 3, 2].map(l => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n}<b>${lv.filter(a => a.l === l).length}</b></span>`).join('')}</div></div>`;
-  if (lv.length) { const top = lv.slice().sort((a, b) => b.l - a.l || b.at - a.at)[0], z = ZONES[top.z]; if (z) tvFloor = S.floors.findIndex(f => f.id === z.f.id); }
-  const f = S.floors[tvFloor];
+  /* أثناء الإخلاء: حالة الرادار تتحول للمختلطة حتى تظهر المسارات، وتعود بعد الانتهاء */
+  const mode = ev && tvMode === 'radar' ? 'mix' : tvMode;
+  $$('#tvM button').forEach(b => b.classList.toggle('on', b.dataset.m === tvMode));
+  B.className = 'tvb tvb-' + mode + (ev ? ' tvb-ev' : '');
+  if (lv.length && !ev && Date.now() > tvHold) { const top = lv.slice().sort((a, b) => b.l - a.l || b.at - a.at)[0], z = ZONES[top.z]; if (z) tvFloor = S.floors.findIndex(f => f.id === z.f.id); }
+  const f = S.floors[tvFloor], rt = !!ev || tvRt, hz = evHz(ev);
+  const rep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
+  const threatCard = () => `<div class="card tvth" style="--c:${L.c}">${radarSVG(1)}<div class="tvl"><div class="tvk">مستوى الخطر</div><div class="tvn" style="color:${L.c}">${L.n}</div><div class="tvs">${th.n ? th.n + ' بلاغ قائم' : L.s}</div></div></div>`;
+  const counts = () => `<div class="card"><div class="cnt tvc" style="margin:0">${[5, 4, 3, 2].map(l => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n}<b>${lv.filter(a => a.l === l).length}</b></span>`).join('')}</div></div>`;
+  const feed = n => `<h2 class="tvh">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, n).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>`;
+  const em = () => `<div class="card tvem">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
   const clsG = () => `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`;
-  const evF = S.floors[0], evRep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
-  $('#tv2').innerHTML = ev ? evBanner(ev, 1) + `<div class="plan rt-plan" style="flex:1">${planSVG(evF, { routes: { hz: evHz(ev), count: `${evRep} من ${ev.total || CLASSES.length} فصلًا وصل` } })}</div>`
-    : `<div class="ftabs">${S.floors.map((x, i) => `<button class="${i === tvFloor ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div><div class="plan" style="flex:1">${planSVG(f)}</div>`;
-  $('#tv3').innerHTML = (ev ? `<h2 class="tvh">رصد الفصول</h2>${clsG()}` : '') + `<h2 class="tvh">البلاغات القائمة</h2><div class="feed">${lv.length ? lv.slice(0, 7).map(a => alertCard(a, 1)).join('') : '<div class="card empty" style="font-size:20px">لا توجد بلاغات قائمة<br>المدرسة في وضع آمن</div>'}</div>
-   <div class="card tvem">الطوارئ: الدفاع المدني ${S.emergency.civil} · الإسعاف ${S.emergency.ambulance} · الشرطة ${S.emergency.police}</div>`;
+  const planBox = () => `<div class="tv-pl"><div class="ftabs-w"><div class="ftabs">${S.floors.map((x, i) => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-tf="${i}" class="${i === tvFloor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>
+    ${ev ? `<span class="rt-tg on fixed">${ni('route', 20)}<span>المسارات · إخلاء</span></span>` : rtBtn(tvRt, 'tvRt')}</div>
+    <div class="plan${rt ? ' rt-plan' : ''}">${planSVG(f, rt ? { routes: { hz, count: ev ? `${rep} من ${ev.total || CLASSES.length} فصلًا وصل` : '' } } : {})}</div></div>`;
+  if (mode === 'radar') {
+    B.innerHTML = `<div class="tvR"><div class="tvR-rad" style="--c:${L.c}">${radarSVG(1)}</div>
+      <div class="tvR-side"><div class="tvk">مستوى الخطر</div><div class="tvn" style="color:${L.c}">${L.n}</div><div class="tvs">${th.n ? th.n + ' بلاغ قائم' : L.s}</div>${counts()}${feed(3)}${em()}</div></div>`;
+  } else if (mode === 'plans') {
+    B.innerHTML = `${ev ? evBanner(ev, 1) : ''}<div class="tvP2">${planBox()}<div class="col">${ev ? `<h2 class="tvh">رصد الفصول</h2>${clsG()}` : counts() + feed(4)}</div></div>`;
+  } else {
+    B.innerHTML = `<div class="tb3"><div class="col">${threatCard()}${counts()}</div><div class="col">${ev ? evBanner(ev, 1) : ''}${planBox()}</div><div class="col">${ev ? `<h2 class="tvh">رصد الفصول</h2>${clsG()}` : ''}${feed(ev ? 3 : 7)}${em()}</div></div>`;
+  }
+  $$('[data-tf]', B).forEach(b => b.onclick = () => { tvFloor = +b.dataset.tf; tvHold = Date.now() + 60e3; tvRender(); });
+  $('#tvRt', B) && ($('#tvRt', B).onclick = () => { tvRt = !tvRt; localStorage.setItem('rk.tvrt', tvRt ? '1' : '0'); tvRender(); });
 }
 setInterval(() => { const c = $('#tvC'); if (c) c.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
 

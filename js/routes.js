@@ -1,5 +1,5 @@
 /* مسارات الإخلاء — شبكة الممرات لكل دور، وأقصر مسار من كل موقع إلى أقرب مخرج ثم نقطة التجمع.
-   - الخطوط تتدفق نحو المخرج، والأسهم تومض بالتتابع، ونقاط متحركة تمثّل حركة الطلاب.
+   - كل الحركة باتجاه واحد: من الموقع ← المخرج ← نقطة التجمع (الخطوط والأسهم والنقاط المتحركة).
    - إن ارتبط الإخلاء ببلاغ في موقع معيّن، تتجنّب المسارات ذلك الموقع ويُعلَّم «موقع الخطر».
    لتعديل المسارات: عدّل الممرات (seg) والمخارج (exits) في الدور المطلوب فقط. */
 window.ROUTES = (() => {
@@ -112,7 +112,7 @@ window.ROUTES = (() => {
       flows.push(`<path d="${d}" class="rt-flow${on ? ' on' : ''}${dim ? ' dim' : ''}" stroke="${on ? '#fff' : c}"/>`);
       chevrons(r.path).forEach(h => { const k = `${Math.round(h.x / 3)}_${Math.round(h.y / 3)}`; if (!chev.has(k)) chev.set(k, { ...h, c, dim }); else if (!dim) chev.get(k).dim = false; });
       if ((r.z.g || on) && !dim) {
-        const rev = dStr([...r.path].reverse()), dur = Math.max(3.2, L / 38).toFixed(1);
+        const full = [...r.path].reverse().concat(r.ex.out ? r.ex.out.slice(1) : []), rev = dStr(full), dur = Math.max(3.2, len(full) / 40).toFixed(1);
         for (let i = 0; i < (on ? 3 : 2); i++) walkers.push(`<circle r="${on ? 4.2 : 3.2}" class="rt-walk" fill="${on ? '#fff' : c}"><animateMotion dur="${dur}s" begin="${(i * dur / (on ? 3 : 2) + (r.z.c.charCodeAt(r.z.c.length - 1) % 7) * .37).toFixed(2)}s" repeatCount="indefinite" path="${rev}"/></circle>`);
       }
     });
@@ -120,7 +120,7 @@ window.ROUTES = (() => {
     /* من المخرج إلى نقطة التجمع */
     const asm = N.asm && ZONES[N.asm], ac = asm && [asm.x + asm.w / 2, asm.y + asm.h / 2];
     const outs = used.filter(e => e.out).map(e => { const c = C[e.k], d = dStr(e.out), dim = sel && sel.ex !== e;
-      chevrons(e.out, 30, 14).forEach(h => chev.set('o' + h.x + h.y, { ...h, c, dim }));
+      chevrons([...e.out].reverse(), 30, 14).forEach(h => chev.set('o' + h.x + h.y, { ...h, c, dim }));
       return `<path d="${d}" class="rt-lane out${dim ? ' dim' : ''}" stroke="${c}"/><path d="${d}" class="rt-flow out${dim ? ' dim' : ''}" stroke="${c}"/>`; }).join('');
     const chv = [...chev.values()].map(h => `<path d="M-3.6 -4.4L2.4 0L-3.6 4.4" class="rt-chev${h.dim ? ' dim' : ''}" stroke="${h.c}" transform="translate(${h.x.toFixed(1)} ${h.y.toFixed(1)}) rotate(${h.ang.toFixed(0)})" style="animation-delay:${(-(h.d % 240) / 240 * 1.6).toFixed(2)}s"/>`).join('');
     const exs = N.exits.filter(e => !e.hide && used.includes(e) || (!e.hide && !used.length)).map(e => {
