@@ -116,7 +116,8 @@ window.AUDIO = (() => {
   }
   /* تنبيه كامل: نغمة ثم قراءة بعد انتهائها */
   function alert(level, txt) { const d = play(level); say(txt, d + 250); }
+  function hush() { try { speechSynthesis.cancel(); } catch (e) { } }
   function setPref(k, v) { pref[k] = v; save(); }
   function info() { voices(); return { list: list.map(v => ({ name: v.name, lang: v.lang, g: genderOf(v) })), pref: { ...pref }, current: (pick().v || {}).name || '', fake: pick().fake }; }
-  return { arm, play, say, alert, setVol, setPref, info, get armed() { return armed }, get running() { return !!ac && ac.state === 'running' } };
+  return { arm, play, say, alert, hush, setVol, setPref, info, get armed() { return armed }, get running() { return !!ac && ac.state === 'running' } };
 })();

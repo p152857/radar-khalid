@@ -48,7 +48,11 @@ class AlarmActivity : Activity() {
         root.addView(tv(if (kind == "evac") "إخلاء" else "⚠", 64f, true))
         root.addView(tv(i.getStringExtra("title") ?: "", 28f, true))
         root.addView(tv(i.getStringExtra("body") ?: "", 20f, false, .92f))
-        root.addView(btn("إيقاف الصافرة", Color.WHITE, bg) { AlarmService.stop(this); finish() })
+        if (id.isNotEmpty() && kind != "evac") root.addView(btn(if (kind == "pend") "فتح البلاغ وتحديث حالته" else "استلمت البلاغ", Color.WHITE, bg) {
+            AlarmService.stop(this)
+            startActivity(MainActivity.openIntent(this, "ack", id)); finish()
+        })
+        root.addView(btn("إيقاف الصافرة", if (id.isNotEmpty() && kind != "evac") Color.parseColor("#22000000") else Color.WHITE, if (id.isNotEmpty() && kind != "evac") Color.WHITE else bg) { AlarmService.stop(this); finish() })
         root.addView(btn("فتح المنصة والتفاصيل", Color.parseColor("#22000000"), Color.WHITE) {
             AlarmService.stop(this)
             startActivity(MainActivity.openIntent(this, kind, id)); finish()

@@ -59,7 +59,7 @@ class MainActivity : Activity() {
     private fun hashOf(i: Intent?): String {
         val kind = i?.getStringExtra("kind") ?: return ""
         val id = i.getStringExtra("id") ?: ""
-        return when (kind) { "alert" -> "#a-$id"; "evac" -> "#evac"; else -> "" }
+        return when (kind) { "alert", "pend" -> "#a-$id"; "ack" -> "#ack-$id"; "evac" -> "#evac"; else -> "" }
     }
 
     override fun onResume() { super.onResume(); visible = true; AlarmService.stop(this) }

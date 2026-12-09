@@ -131,11 +131,15 @@ window.STORE = (() => {
       const p = { ...patch, hist, upd: Date.now() };
       if (demo) { const d = D.data(); Object.assign(d.alerts[aid], p); D.put(d); return; }
       await fb.F.updateDoc(doc('alerts', aid), p);
+      /* أول تحديث لحالة البلاغ من مسؤول: يوقف التذكير على الجوالات والمنصة مغلقة */
+      if (a.st === 'new' && p.st && p.st !== 'new') notify('handled', aid);
     },
     async ack(aid) {
       if (demo) { const d = D.data(); d.acks[user.uid] ||= { m: {}, pos: user.pos }; d.acks[user.uid].m[aid] = Date.now(); D.put(d); return; }
       const { F } = fb;
       await F.setDoc(doc('acks', user.uid), { m: { [aid]: Date.now() }, pos: user.pos }, { merge: true });
+      /* أول استلام: يوقف صافرة المنسوبين، ويبقى التذكير عند المسؤولين حتى المعالجة (الخادم يرسله مرة واحدة) */
+      notify('acked', aid);
     },
     /* ---- الإخلاء والحصر ---- */
     async startEvac({ alertId = '', drill = false, total }) {

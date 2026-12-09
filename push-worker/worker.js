@@ -39,6 +39,11 @@ async function once(env, key) {
   const r = await fetch(`${FS(env)}/sent?documentId=${encodeURIComponent(key)}`, { method: 'POST', headers: { authorization: 'Bearer ' + await accessToken(env), 'content-type': 'application/json' }, body: JSON.stringify({ fields: { at: { integerValue: String(Date.now()) } } }) });
   return r.ok;
 }
+async function anyAck(env, id) {
+  const r = await fetch(`${FS(env)}/acks?pageSize=300`, { headers: { authorization: 'Bearer ' + await accessToken(env) } });
+  const j = await r.json();
+  return (j.documents || []).some(d => d.fields && d.fields.m && d.fields.m.mapValue && d.fields.m.mapValue.fields && d.fields.m.mapValue.fields[id]);
+}
 async function tokens(env) {
   const out = []; let page = '';
   do {
@@ -95,6 +100,23 @@ export default {
           ? { kind, id, l: '5', title: e.drill ? 'تمرين إخلاء' : 'إخلاء — توجّهوا إلى نقطة التجمع', body: 'ارصد فصلك في نقطة التجمع من المنصة', drill: e.drill ? '1' : '0' }
           : { kind, id, l: '1', title: 'اكتمل الإخلاء والحصر', body: 'شكرًا لالتزامكم' };
         tg = `${kind === 'evac' ? '🔴' : '✅'} ${data.title}`;
+      } else if (kind === 'acked' || kind === 'handled') {
+        /* acked: أول استلام لبلاغ — تتوقف الصافرة عند المنسوبين ويتحول جوال المسؤول إلى تذكير كل 20 ثانية
+           handled: حدّث مسؤول حالة البلاغ — يتوقف التذكير على كل الأجهزة */
+        const a = await getDoc(env, 'alerts/' + id);
+        if (!a || Date.now() - a.at > 60 * 60e3) return new Response('not found', { status: 404, headers: cors });
+        if (kind === 'handled' && a.st === 'new') return new Response('not handled', { status: 409, headers: cors });
+        if (kind === 'acked' && (a.st !== 'new' || !await anyAck(env, id))) return new Response('skip', { status: 409, headers: cors });
+        if (!await once(env, kind + '_' + id)) return new Response('already sent', { headers: cors });
+        const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity'], all = await tokens(env);
+        const stop = { kind: 'stop', id };
+        let n = 0;
+        if (kind === 'handled') n = await send(env, all, stop);
+        else {
+          const pend = { kind: 'pend', id, l: String(a.l), code: a.code || '', hn: a.hn || '', zn: a.zn || '', title: `تذكير: حدّث حالة البلاغ · ${a.hn || ''}`, body: `${a.zn || ''} — استُلم البلاغ وينتظر التحقق والمعالجة` };
+          n = await send(env, all.filter(x => !OFF.includes(x.pos)), stop) + (a.l >= 3 ? await send(env, all.filter(x => OFF.includes(x.pos)), pend) : 0);
+        }
+        return new Response(JSON.stringify({ sent: n }), { headers: { ...cors, 'content-type': 'application/json' } });
       } else return new Response('bad kind', { status: 400, headers: cors });
       if (!await once(env, kind + '_' + id)) return new Response('already sent', { headers: cors });
       const OFF = ['admin', 'principal', 'vp', 'coord', 'counsel1', 'counsel2', 'activity'];

@@ -11,6 +11,8 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(m: RemoteMessage) {
         val d = m.data
         val kind = d["kind"] ?: return
+        // استلم البلاغ أحد المنسوبين أو عالجه مسؤول: أوقف صافرة هذا البلاغ
+        if (kind == "stop") { AlarmService.stopFor(this, d["id"] ?: ""); return }
         // إن كانت المنصة مفتوحة أمام المستخدم فهي تشغّل الصافرة والقراءة بنفسها
         if (MainActivity.visible) return
         val l = (d["l"] ?: "3").toIntOrNull() ?: 3
@@ -19,6 +21,7 @@ class PushService : FirebaseMessagingService() {
             "evac" -> if (d["drill"] == "1") "تنبيه. تمرين إخلاء. توجّهوا بهدوء إلى أقرب مخرج، ثم إلى نقطة التجمع."
                       else "تنبيه. إخلاء. توجّهوا بهدوء إلى أقرب مخرج، ثم إلى نقطة التجمع."
             "evacDone" -> "اكتمل الإخلاء والحصر. شكرًا لالتزامكم."
+            "pend" -> "تذكير. بلاغ بانتظار تحديث الحالة. $hn في $zn."
             else -> when {
                 d["code"] == "SOS" -> "نداء استغاثة في $zn."
                 l >= 5 -> "تنبيه طارئ. $hn في $zn. يرجى اتباع تعليمات فريق الطوارئ."

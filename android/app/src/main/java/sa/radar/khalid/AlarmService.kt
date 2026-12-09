@@ -15,8 +15,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 
-/** خدمة الإنذار: تعمل والتطبيق مغلق والجوال مقفل — صافرة على مسار المنبّه ثم قراءة صوتية،
- *  ويتكرر إنذار الإخلاء حتى يضغط المستخدم «إيقاف» */
+/** خدمة الإنذار: تعمل والتطبيق مغلق والجوال مقفل — صافرة على مسار المنبّه ثم قراءة صوتية.
+ *  البلاغ المتوسط فأعلى يتكرر كل 20 ثانية حتى يستلمه أحد المنسوبين (يصل إشعار «stop»)،
+ *  وعند المسؤولين يتحول إلى تذكير كل 20 ثانية حتى تُحدَّث حالة البلاغ. والإخلاء يتكرر حتى «إيقاف». */
 class AlarmService : Service() {
     private var player: MediaPlayer? = null
     private var speaker: Speaker? = null
@@ -26,6 +27,7 @@ class AlarmService : Service() {
     private var rounds = 0
     private var data: Bundle2 = Bundle2()
     private var finished = true
+    private var startedAt = 0L
 
     data class Bundle2(val kind: String = "", val id: String = "", val l: Int = 3, val title: String = "", val body: String = "", val speech: String = "")
 
@@ -33,6 +35,11 @@ class AlarmService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         if (i?.action == ACT_STOP) { finish(true); return START_NOT_STICKY }
+        if (i?.action == ACT_STOP_ID) {
+            // استلمه منسوب أو عالجه مسؤول: إيقاف الصافرة إن كانت لنفس البلاغ
+            if (!finished && data.id.isNotEmpty() && data.id == i.getStringExtra("id")) finish(false) else if (finished) stopSelf()
+            return START_NOT_STICKY
+        }
         val d = Bundle2(
             i?.getStringExtra("kind") ?: "", i?.getStringExtra("id") ?: "",
             (i?.getStringExtra("l") ?: "3").toIntOrNull() ?: 3,
@@ -49,7 +56,8 @@ class AlarmService : Service() {
         else startForeground(NOTE_ID, n)
 
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "radar:alarm").apply { acquire(4 * 60_000L) }
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "radar:alarm").apply { acquire(MAX_MS + 60_000L) }
+        startedAt = System.currentTimeMillis()
         if (big && Prefs.maxVolume(this)) raiseVolume()
         if (big) try {
             startActivity(Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("title", d.title).putExtra("body", d.body).putExtra("id", d.id).putExtra("kind", d.kind).putExtra("l", d.l))
@@ -62,6 +70,7 @@ class AlarmService : Service() {
 
     private fun soundFor(d: Bundle2) = when {
         d.kind == "evac" -> R.raw.evac
+        d.kind == "pend" -> R.raw.alarm3
         d.kind == "evacDone" || d.l <= 1 -> R.raw.done
         d.l >= 5 -> R.raw.alarm5
         d.l == 4 -> R.raw.alarm4
@@ -78,7 +87,9 @@ class AlarmService : Service() {
                 h.post {
                     when {
                         d.kind == "evac" && rounds < 9 -> h.postDelayed({ cycle() }, 14_000)
-                        d.l >= 4 && d.kind == "alert" && rounds < 2 -> h.postDelayed({ cycle() }, 1_500)
+                        // تكرار كل 20 ثانية تقريبًا حتى الاستلام أو المعالجة، بحد أقصى 30 دقيقة
+                        (d.kind == "alert" && d.l >= 3 || d.kind == "pend") && d.id.isNotEmpty() &&
+                            System.currentTimeMillis() - startedAt < MAX_MS -> h.postDelayed({ cycle() }, 15_000)
                         else -> finish(false)
                     }
                 }
@@ -142,6 +153,10 @@ class AlarmService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setColor(if (d.l >= 5) 0xFFE5484D.toInt() else if (d.l == 4) 0xFFF76B15.toInt() else 0xFF3DD6D0.toInt())
         if (ongoing) {
+            if (d.id.isNotEmpty() && d.kind != "evac") {
+                val ack = PendingIntent.getActivity(this, 5, MainActivity.openIntent(this, "ack", d.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                b.addAction(Notification.Action.Builder(null, if (d.kind == "pend") "فتح البلاغ وتحديث حالته" else "استلمت البلاغ", ack).build())
+            }
             val stop = PendingIntent.getService(this, 2, Intent(this, AlarmService::class.java).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE)
             b.addAction(Notification.Action.Builder(null, "إيقاف الصافرة", stop).build())
             if (big) {
@@ -156,6 +171,9 @@ class AlarmService : Service() {
         const val NOTE_ID = 4100
         const val ACT_STOP = "sa.radar.khalid.STOP"
         const val ACT_CLOSED = "sa.radar.khalid.CLOSED"
+        const val ACT_STOP_ID = "sa.radar.khalid.STOP_ID"
+        const val MAX_MS = 30 * 60_000L
+        fun stopFor(c: Context, id: String) { try { c.startService(Intent(c, AlarmService::class.java).setAction(ACT_STOP_ID).putExtra("id", id)) } catch (_: Exception) { } }
         fun stop(c: Context) { c.startService(Intent(c, AlarmService::class.java).setAction(ACT_STOP)) }
     }
 }

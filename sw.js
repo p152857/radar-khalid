@@ -1,5 +1,5 @@
 /* عامل الخدمة: تخزين ملفات الواجهة + استقبال إشعارات البلاغات والمنصة مغلقة */
-const C = 'rk-v5', F = ['./', 'index.html', 'css/app.css', 'config.js', 'js/school.js', 'js/hazards.js', 'js/audio.js', 'js/store.js', 'js/reports.js', 'js/app.js', 'fonts/Cairo.ttf', 'icon-192.png'];
+const C = 'rk-v6', F = ['./', 'index.html', 'css/app.css', 'config.js', 'js/school.js', 'js/hazards.js', 'js/audio.js', 'js/store.js', 'js/reports.js', 'js/app.js', 'fonts/Cairo.ttf', 'icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F)).catch(() => { })); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -12,12 +12,14 @@ const VIB = { 5: [600, 200, 600, 200, 600, 200, 600], 4: [400, 150, 400, 150, 40
 self.addEventListener('push', e => {
   let p = {}; try { p = e.data.json(); } catch (x) { try { p = { data: { title: 'رادار المخاطر', body: e.data.text() } }; } catch (y) { } }
   const d = p.data || p.notification || p;
-  const l = +d.l || 3, title = d.title || 'رادار المخاطر', link = d.kind === 'alert' ? './#a-' + d.id : (d.kind === 'evac' ? './#evac' : './');
+  const l = +d.l || 3, title = d.title || 'رادار المخاطر', link = ['alert', 'pend', 'stop'].includes(d.kind) ? './#a-' + d.id : (d.kind === 'evac' ? './#evac' : './');
+  /* استلم أحد المنسوبين البلاغ: نستبدل إشعاره بإشعار صامت بدل الرنين */
+  if (d.kind === 'stop') { e.waitUntil(self.registration.showNotification('استُلم البلاغ', { body: 'استلمه أحد المنسوبين، وهو الآن لدى المسؤولين', tag: 'alert-' + d.id, renotify: false, silent: true, dir: 'rtl', lang: 'ar', icon: 'icon-192.png', badge: 'icon-192.png', data: { link } })); return; }
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cl => {
     /* إن كانت المنصة ظاهرة أمام المستخدم فهي تشغّل الصافرة والقراءة بنفسها */
     if (cl.some(c => c.visibilityState === 'visible' && c.focused)) return;
     return self.registration.showNotification(title, {
-      body: d.body || '', tag: d.kind + '-' + d.id, renotify: true, dir: 'rtl', lang: 'ar',
+      body: d.body || '', tag: (d.kind === 'pend' ? 'alert' : d.kind) + '-' + d.id, renotify: true, dir: 'rtl', lang: 'ar',
       icon: 'icon-192.png', badge: 'icon-192.png', vibrate: VIB[l] || VIB[3],
       requireInteraction: l >= 4, silent: false, data: { link }
     });

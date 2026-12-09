@@ -299,7 +299,7 @@ function openAlert(id) {
   if (liveA && !myAck(a) && !r.ro) acts.push(`<button class="btn blk" data-do="ack">استلمت البلاغ</button>`);
   if (liveA && r.close) {
     if (a.st === 'new') acts.push(`<button class="btn blk" data-do="verify">بدء التحقق</button>`);
-    if (['new', 'verify'].includes(a.st)) acts.push(`<div class="fld" style="margin:6px 0 0"><span>تأكيد البلاغ واختيار الاستجابة</span><div class="chips">${H.RESP.map(x => `<button data-resp="${x}">${x}</button>`).join('')}</div></div>`);
+    if (['new', 'verify'].includes(a.st)) acts.push(`<div class="fld" style="margin:6px 0 0"><span>تأكيد البلاغ واختيار الاستجابة</span><div class="chips">${H.RESP_BY(a.l).map(x => `<button data-resp="${x}" title="${esc(H.RESP_INFO[x])}">${x}</button>`).join('')}</div><small class="mute" style="display:block;margin-top:6px;font-weight:700;line-height:1.7">${H.RESP_BY(a.l).map(x => `<b>${x}:</b> ${esc(H.RESP_INFO[x])}`).join('<br>')}${a.l < 4 ? '<br>الإخلاء غير متاح لبلاغ بدرجة ' + H.L[a.l].n + '. إذا تفاقم الخطر يُرفع بلاغ جديد بدرجة مرتفع أو حرج.' : ''}</small></div>`);
     if (a.st === 'active') acts.push(`<button class="btn blk" data-do="handle">مباشرة المعالجة</button>`);
     if (['active', 'handle'].includes(a.st)) acts.push(`<button class="btn blk" data-do="watch">تحت المراقبة</button>`);
     if (['active', 'handle', 'watch'].includes(a.st)) acts.push(`<button class="btn grn blk" data-do="closed">إغلاق البلاغ — انتهت الحالة</button>`);
@@ -315,7 +315,7 @@ function openAlert(id) {
       if (d === 'map') { closeSheet(); const z = ZONES[a.z]; if (z) { floor = z.f.id; selZone = z.c; } return go('map'); }
       b.disabled = true;
       try {
-        if (d === 'ack') { await ST.ack(a.id); A.play('ack'); }
+        if (d === 'ack') { A.hush(); await ST.ack(a.id); A.play('ack'); }
         else { await ST.updateAlert(a.id, d === 'closed' ? { st: 'closed', closedAt: Date.now() } : { st: d }, a); }
         closeSheet();
       } catch (x) { b.disabled = false; toast('تعذّر تنفيذ الإجراء', 'var(--l5)'); }
@@ -324,7 +324,7 @@ function openAlert(id) {
       const resp = b.dataset.resp;
       try {
         await ST.updateAlert(a.id, { st: 'active', resp }, a);
-        if (resp === 'إخلاء خارجي' && !activeEvac()) await ST.startEvac({ alertId: a.id, drill: false, total: CLASSES.length });
+        if (resp === 'إخلاء خارجي' && a.l >= 4 && !activeEvac()) await ST.startEvac({ alertId: a.id, drill: false, total: CLASSES.length });
         closeSheet();
       } catch (x) { toast('تعذّر التأكيد', 'var(--l5)'); }
     });
@@ -344,7 +344,7 @@ function showOv(a) {
   document.body.appendChild(d);
   const done = () => { d.remove(); const n = ovQ.shift(); n && showOv(n); };
   $$('[data-k]', d).forEach(b => b.onclick = async () => { const k = b.dataset.k; done();
-    if (k === 'ack') { try { await ST.ack(a.id); A.play('ack'); } catch (e) { } }
+    if (k === 'ack') { A.hush(); try { await ST.ack(a.id); A.play('ack'); } catch (e) { } }
     if (k === 'open') openAlert(a.id); });
 }
 function announce(a) {
@@ -369,19 +369,29 @@ function detect() {
   });
 }
 
-/* ---------- التصعيد: إعادة التنبيه للمسؤولين حتى الاستلام ---------- */
-const ESC_MS = () => ST.demo ? 40e3 : 120e3;
+/* ---------- التكرار والتذكير كل 20 ثانية ----------
+   1) قبل أي استلام: تتكرر صافرة البلاغ وقراءته على كل الأجهزة (عدا جهاز المبلّغ).
+   2) بعد أول استلام من أي منسوب: تتوقف الصافرة عند المنسوبين، ويستمر التذكير عند المسؤولين
+      حتى يحدّث أحدهم حالة البلاغ (بدء التحقق أو التأكيد أو الإلغاء). */
+const REP_MS = 20e3;
+const anyAck = a => a.st !== 'new' || Object.values(acks).some(k => k && k.m && k.m[a.id]);
 setInterval(() => {
-  if (!me() || !role().crit) return;
-  live().filter(a => a.l >= 3 && !officialAcked(a)).forEach(a => {
-    const age = Date.now() - a.at, last = lastEsc[a.id] || a.at;
-    if (age > ESC_MS() && Date.now() - last > ESC_MS()) {
-      lastEsc[a.id] = Date.now(); const h = H.map[a.code] || { t: a.code }, z = ZONES[a.z];
-      const d = A.play('esc'); A.say(H.VOICE.esc(h.t, z ? z.n : ''), d + 200);
-      toast(`تذكير: بلاغ لم يُستلم منذ ${Math.floor(age / 60e3)} د — ${h.t}`, H.L[a.l].c, 8000);
+  if (!me() || isTV()) return;
+  const now = Date.now();
+  live().filter(a => a.l >= 3 && a.st === 'new' && now - a.at < 60 * 60e3).forEach(a => {
+    if (now - (lastEsc[a.id] || a.at) < REP_MS - 500) return;
+    const h = H.map[a.code] || { t: a.code }, z = ZONES[a.z], zn = z ? `${z.n}، ${z.f.n}` : 'موقع غير محدد';
+    if (!anyAck(a)) {
+      if (a.by === me().uid || role().ro) return;
+      lastEsc[a.id] = now; announce(a);
+      toast(`بلاغ لم يُستلم بعد — ${h.t}`, H.L[a.l].c, 6000);
+    } else if (role().crit) {
+      lastEsc[a.id] = now; const d = A.play('esc');
+      A.say((officialAcked(a) ? H.VOICE.pend : H.VOICE.esc)(h.t, zn), d + 200);
+      toast(`تذكير: حدّث حالة البلاغ — ${h.t} (منذ ${Math.max(1, Math.floor((now - a.at) / 60e3))} د)`, H.L[a.l].c, 8000);
     }
   });
-}, 10e3);
+}, 5e3);
 
 /* ================= الإخلاء والحصر ================= */
 function evBanner(ev, tv) {
@@ -599,6 +609,7 @@ function routeHash() {
   if (isTV()) return;
   if ($('#tv') && !$('#tv').classList.contains('hide')) shell();
   if (h.startsWith('a-')) { const id = h.slice(2); history.replaceState(null, '', location.pathname); let n = 0; const t = setInterval(() => { if (alerts.find(x => x.id === id) || ++n > 20) { clearInterval(t); openAlert(id); } }, 400); return; }
+  if (h.startsWith('ack-')) { const id = h.slice(4); history.replaceState(null, '', location.pathname); let n = 0; const t = setInterval(async () => { const a = alerts.find(x => x.id === id); if (a || ++n > 20) { clearInterval(t); if (!a) return; if (H.LIVE(a.st) && !myAck(a) && !role().ro) { try { await ST.ack(id); A.play('ack'); toast('سُجّل استلامك للبلاغ', 'var(--l1)'); } catch (e) { } } openAlert(id); } }, 400); return; }
   if (h === 'evac') { history.replaceState(null, '', location.pathname); return go('evac'); }
   if (h === 'reports') { history.replaceState(null, '', location.pathname); return openReports(); }
   if (ZONES[h]) { floor = ZONES[h].f.id; selZone = h; history.replaceState(null, '', location.pathname); if (!role().ro) openReport(h); }
