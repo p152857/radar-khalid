@@ -97,7 +97,7 @@ export default {
         if (kind === 'evac' && (e.st !== 'active' || Date.now() - e.at > 5 * 60e3)) return new Response('stale', { status: 409, headers: cors });
         if (kind === 'evacDone' && e.st !== 'done') return new Response('not done', { status: 409, headers: cors });
         data = kind === 'evac'
-          ? { kind, id, l: '5', title: e.drill ? 'تمرين إخلاء' : 'إخلاء — توجّهوا إلى نقطة التجمع', body: 'ارصد فصلك في نقطة التجمع من المنصة', drill: e.drill ? '1' : '0' }
+          ? { kind, id, l: '5', title: (e.drill ? 'تمرين إخلاء' : 'إخلاء — توجّهوا إلى نقطة التجمع') + (e.sc ? ': ' + e.sc : ''), body: (e.sc ? 'اتبعوا المسارات المعروضة في المنصة وتجنّبوا موقع الخطر. ' : '') + 'ارصد فصلك في نقطة التجمع من المنصة', drill: e.drill ? '1' : '0' }
           : { kind, id, l: '1', title: 'اكتمل الإخلاء والحصر', body: 'شكرًا لالتزامكم' };
         tg = `${kind === 'evac' ? '🔴' : '✅'} ${data.title}`;
       } else if (kind === 'acked' || kind === 'handled') {

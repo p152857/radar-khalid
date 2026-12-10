@@ -193,11 +193,36 @@ function alertCard(a, compact) {
 function bindCards(root) { $$('[data-a]', root).forEach(b => b.onclick = () => openAlert(b.dataset.a)); }
 
 /* ---------- الموقف ---------- */
+/* ---------- تنبيه إصدار أحدث من تطبيق أندرويد ---------- */
+const APK = 'https://github.com/p152857/radar-khalid/releases/latest/download/radar-khalid.apk';
+const vnum = v => +(String(v || '').split('.').pop()) || 0;
+const appVer = () => { try { return ST.native() ? RadarNative.version() : ''; } catch (e) { return ''; } };
+let appLatest = (() => { try { return JSON.parse(localStorage.getItem('rk.apkv') || 'null'); } catch (e) { return null; } })();
+async function checkAppUpdate() {
+  if (!ST.native()) return;
+  if (appLatest && Date.now() - appLatest.at < 3 * 36e5) return;
+  try {
+    const j = await fetch('https://api.github.com/repos/p152857/radar-khalid/releases/latest', { cache: 'no-store' }).then(r => r.json());
+    const v = String(j.tag_name || '').replace(/^android-v/, ''); if (!v) return;
+    appLatest = { v, at: Date.now() }; localStorage.setItem('rk.apkv', JSON.stringify(appLatest)); me() && render();
+  } catch (e) { }
+}
+setTimeout(checkAppUpdate, 4000); setInterval(checkAppUpdate, 36e5);
+function updBanner(force) {
+  if (!ST.native() || !appLatest) return '';
+  const cur = appVer(); if (vnum(appLatest.v) <= vnum(cur)) return '';
+  if (!force && +localStorage.getItem('rk.apkLater') > Date.now()) return '';
+  /* الإصدارات قبل 1.0.5 موقّعة بمفاتيح متغيرة: يلزم حذفها مرة واحدة */
+  const old = vnum(cur) < 5;
+  return `<div class="card upd"><div class="upd-i">⬆</div><div class="upd-t"><b>يتوفر إصدار جديد من التطبيق ${esc(appLatest.v)}</b><small>لديك الإصدار ${esc(cur || 'قديم')}. ${old ? 'لهذه المرة فقط: احذف التطبيق الحالي ثم ثبّت الجديد، وبعدها تعمل التحديثات مباشرة.' : 'حدّثه ليصلك الإنذار بأحدث التحسينات.'}</small></div>
+   <div class="upd-a"><a class="btn pri" href="${APK}">تحديث الآن</a>${force ? '' : '<button class="btn" data-later>لاحقًا</button>'}</div></div>`;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-later]')) { localStorage.setItem('rk.apkLater', Date.now() + 864e5); render(); } });
 function vHome(V) {
   const th = threat(), L = H.L[th.l], lv = live(), r = role(), ev = activeEvac();
   const byL = [5, 4, 3, 2].map(l => [l, lv.filter(a => a.l === l).length]).filter(x => x[1]);
   const snd = A.running ? '' : `<div class="card" id="sndOn" style="margin-bottom:14px;border-color:var(--l3);display:flex;gap:12px;align-items:center;cursor:pointer"><span style="font-size:22px">🔈</span><b style="flex:1">الصوت غير مفعّل على هذا الجهاز — اضغط هنا لتفعيل الصافرة والقراءة</b></div>`;
-  V.innerHTML = `${ev ? evBanner(ev) : ''}${snd}${pushNudge()}
+  V.innerHTML = `${ev ? evBanner(ev) : ''}${updBanner()}${snd}${pushNudge()}
   <div class="grid g2"><div class="card threat" style="--c:${L.c}">${radarSVG()}<div><div class="lv">مستوى الخطر الحالي<b>${L.n}</b></div><div class="mute" style="font-weight:700">${th.n ? `${th.n} بلاغ قائم` : L.s}</div>
    <div class="cnt">${byL.map(([l, n]) => `<span><i style="background:${H.L[l].c}"></i>${H.L[l].n} ${n}</span>`).join('') || '<span><i style="background:var(--l1)"></i>لا بلاغات قائمة</span>'}</div></div></div>
   <div class="card"><div class="qa">
@@ -240,7 +265,7 @@ const rtBtn = (on, id = 'rtT') => `<button class="rt-tg ${on ? 'on' : ''}" id="$
 function vMap(V) {
   const f = S.floors.find(x => x.id === floor), ev = activeEvac(), on = rtOn || !!ev;
   V.innerHTML = `<div class="ftabs-w"><div class="ftabs">${S.floors.map(x => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-f="${x.id}" class="${x.id === floor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>${rtBtn(on)}</div>
-  <div class="plan${on ? ' rt-plan' : ''}">${planSVG(f, on ? { routes: { hz: evHz(ev) } } : {})}</div><p class="mute" style="font-size:13px;font-weight:700;margin-top:8px">${on ? 'المسارات تتجه من كل موقع إلى أقرب مخرج ثم إلى نقطة التجمع في الملاعب. ' : ''}اضغط على أي موقع لعرض حالته أو الإبلاغ عن خطر فيه. المواقع الوامضة فيها بلاغات قائمة بلون درجتها.</p>`;
+  <div class="plan${on ? ' rt-plan' : ''}">${planSVG(f, on ? { routes: { hz: evHz(ev), block: evBk(ev) } } : {})}</div><p class="mute" style="font-size:13px;font-weight:700;margin-top:8px">${on ? 'المسارات تتجه من كل موقع إلى أقرب مخرج ثم إلى نقطة التجمع في الملاعب. ' : ''}اضغط على أي موقع لعرض حالته أو الإبلاغ عن خطر فيه. المواقع الوامضة فيها بلاغات قائمة بلون درجتها.</p>`;
   $$('.ftabs button', V).forEach(b => b.onclick = () => { floor = b.dataset.f; render(); });
   $('#rtT', V).onclick = () => { if (ev) return toast('المسارات تظهر تلقائيًا أثناء الإخلاء', 'var(--acc)'); rtOn = !rtOn; localStorage.setItem('rk.rt', rtOn ? '1' : '0'); render(); };
   $$('.z', V).forEach(g => g.onclick = () => { selZone = g.dataset.z; zoneSheet(selZone); render(); });
@@ -425,7 +450,7 @@ setInterval(() => {
 function evBanner(ev, tv) {
   const rep = roll.filter(x => ZONES[x.z]).length, tot = ev.total || CLASSES.length, miss = roll.reduce((s, x) => s + (x.m || 0), 0), pres = roll.reduce((s, x) => s + (x.n || 0), 0), abs = roll.reduce((s, x) => s + (x.a || 0), 0);
   return `<div class="evb ${ev.drill ? 'drill' : ''}" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-   <div style="flex:1;min-width:200px"><div style="font-weight:800;opacity:.85">${ev.drill ? 'تمرين إخلاء' : 'حالة إخلاء'} · بدأ ${clock(ev.at)}</div><h2>إخلاء — إلى نقطة التجمع</h2></div>
+   <div style="flex:1;min-width:200px"><div style="font-weight:800;opacity:.85">${ev.drill ? 'تمرين إخلاء' : 'حالة إخلاء'} · بدأ ${clock(ev.at)}</div><h2>${ev.sc ? esc(ev.sc) : 'إخلاء — إلى نقطة التجمع'}</h2>${ev.sc ? `<div style="font-weight:800;margin-top:2px">${evBk(ev).length ? `⛔ مغلق: ${evBk(ev).map(k => 'المخرج ' + EXN[k]).join('، ')} · ` : ''}اتبعوا المسارات إلى نقطة التجمع</div>` : ''}</div>
    <div class="tm" data-t="${ev.at}">${mmss(Date.now() - ev.at)}</div></div>
    <div style="margin-top:10px;font-weight:800">رصد الفصول: ${rep} من ${tot} · الحاضرون ${pres} من ${S.students || '—'}${abs ? ` · الغائبون اليوم ${abs}` : ''}${miss ? ` · <span style="color:#ffd27a">المفقودون ${miss}</span>` : ''}</div>
    <div class="bar" style="margin-top:8px"><i style="width:${Math.min(100, rep / tot * 100)}%"></i></div>
@@ -454,30 +479,66 @@ function rollSheet() {
       try { await ST.report(ev.id, z, n, $('#rm', s).value, $('#ro', s).value, $('#ra', s).value); closeSheet(); A.play('ack'); toast('سُجّل الرصد', 'var(--l1)'); } catch (x) { e.target.disabled = false; toast('تعذّر التسجيل', 'var(--l5)'); } };
   });
 }
-async function startDrill() {
+/* بدء التمرين: سيناريو جاهز أو مخصص أو تمرين عام — يحدد موقع الخطر والمخارج المغلقة فتتغير المسارات */
+async function startDrill(pick) {
   if (activeEvac()) return go('evac');
-  sheet(`<div class="sh-h"><h3>بدء تمرين إخلاء</h3>${xBtn()}</div><p style="font-weight:700;line-height:1.8">سيعمل إنذار الإخلاء على جميع الأجهزة، ويبدأ المؤقت، ويُطلب من المعلمين رصد فصولهم في نقطة التجمع. ينتهي التمرين بتأكيدك اكتمال الحصر ويُحفظ في سجل التمارين.</p>
-  <button class="btn red blk" id="dg" style="margin-top:14px">بدء التمرين الآن</button>`, s => $('#dg', s).onclick = async e => { e.target.disabled = true; try { await ST.startEvac({ drill: true, total: CLASSES.length }); closeSheet(); go('evac'); } catch (x) { toast('تعذّر البدء', 'var(--l5)'); e.target.disabled = false; } });
+  const st = pick || { id: 'none', z: '', bk: [], f: 'G' };
+  const scs = S.drills || [];
+  const cur = st.id === 'custom' ? { t: 'سيناريو مخصص', z: st.z, bk: st.bk } : scs.find(x => x.id === st.id) || { t: 'تمرين عام', z: '', bk: [] };
+  const z = cur.z && ZONES[cur.z], fid = st.id === 'custom' ? st.f : z ? z.f.id : 'G', f = S.floors.find(x => x.id === fid);
+  const sh = sheet(`<div class="sh-h"><h3>بدء تمرين إخلاء</h3>${xBtn()}</div>
+  <p class="mute" style="font-weight:700;margin-bottom:10px">اختر سيناريو: يُعلَّم موقع الخطر وتُغلق المخارج القريبة منه، فتتغير المسارات على كل الأجهزة ويتدرّب الجميع على المخرج البديل.</p>
+  <div class="sc-g">
+   <button class="sc-c ${st.id === 'none' ? 'on' : ''}" data-sc="none"><b>تمرين عام</b><small>كل المخارج مفتوحة، دون موقع خطر</small></button>
+   ${scs.map(x => `<button class="sc-c ${st.id === x.id ? 'on' : ''}" data-sc="${x.id}"><b>${esc(x.t)}</b><small>${esc(x.d)}</small>${x.bk.length ? `<em>مغلق: ${x.bk.map(k => EXN[k]).join('، ')}</em>` : ''}</button>`).join('')}
+   <button class="sc-c ${st.id === 'custom' ? 'on' : ''}" data-sc="custom"><b>سيناريو مخصص</b><small>اختر موقع الخطر من المخطط وأغلق ما تريد من المخارج</small></button>
+  </div>
+  ${st.id === 'custom' ? `<div class="sc-cu"><div class="ftabs">${S.floors.filter(x => ROUTES.has(x.id)).map(x => `<button data-cf="${x.id}" class="${x.id === fid ? 'on' : ''}">${esc(x.n)}</button>`).join('')}</div>
+    <div class="fld" style="margin:8px 0"><span>المخارج المغلقة</span><div class="chips">${[1, 2, 3].map(k => `<button data-bk="${k}" class="${st.bk.includes(k) ? 'on shut' : ''}">${st.bk.includes(k) ? '✕ ' : ''}المخرج ${EXN[k]}</button>`).join('')}</div></div>
+    <p class="note" style="margin:0 0 6px">${st.z ? `موقع الخطر: <b>${esc(zName(st.z))}</b> — اضغط موقعًا آخر لتغييره` : 'اضغط على المخطط لتحديد موقع الخطر'}</p></div>` : ''}
+  <div class="plan rt-plan sc-pv">${planSVG(f, { routes: { hz: cur.z || null, block: cur.bk } })}</div>
+  <button class="btn red blk" id="dg" style="margin-top:14px;padding:16px">بدء التمرين — ${esc(cur.t)}</button>
+  <p class="note">تعمل صافرة الإخلاء على جميع الأجهزة مع قراءة السيناريو، ويبدأ المؤقت ورصد الفصول، ويُحفظ السيناريو في سجل التمارين.</p>`, s => {
+    $$('[data-sc]', s).forEach(b => b.onclick = () => { const id = b.dataset.sc; startDrill(id === 'custom' ? { id, z: st.z || '', bk: st.bk || [], f: st.f || 'G' } : { id }); });
+    $$('[data-cf]', s).forEach(b => b.onclick = () => startDrill({ ...st, f: b.dataset.cf, z: '' }));
+    $$('[data-bk]', s).forEach(b => b.onclick = () => { const k = +b.dataset.bk, bk = st.bk.includes(k) ? st.bk.filter(x => x !== k) : [...st.bk, k]; startDrill({ ...st, bk }); });
+    st.id === 'custom' && $$('.sc-pv .z', s).forEach(g => g.onclick = () => { const c = g.dataset.z, t = ZONES[c].t; if (['assembly', 'gate'].includes(t) || ZONES[c].ring) return; startDrill({ ...st, z: c }); });
+    $('#dg', s).onclick = async e => {
+      if (st.id === 'custom' && !st.z && !st.bk.length) return toast('حدد موقع الخطر أو أغلق مخرجًا', 'var(--l3)');
+      e.target.disabled = true;
+      try {
+        await ST.startEvac({ drill: true, total: CLASSES.length, ...(st.id !== 'none' ? { sc: cur.t, hz: cur.z || '', bk: cur.bk || [] } : {}) });
+        rtFloor = cur.z && ZONES[cur.z] ? ZONES[cur.z].f.id : 'G'; rtSel = null; rtHide = false;
+        closeSheet(); go('evac');
+      } catch (x) { toast('تعذّر البدء', 'var(--l5)'); e.target.disabled = false; }
+    };
+  });
+  sh.classList.add('wide');
 }
 /* ---------- مسارات الإخلاء ---------- */
 let rtFloor = 'G', rtSel = null, rtHide = false;
-const evHz = ev => { if (!ev || !ev.alertId) return null; const a = alerts.find(x => x.id === ev.alertId); return a && ZONES[a.z] ? a.z : null; };
+const evHz = ev => { if (!ev) return null; if (ev.hz && ZONES[ev.hz]) return ev.hz; if (!ev.alertId) return null; const a = alerts.find(x => x.id === ev.alertId); return a && ZONES[a.z] ? a.z : null; };
+const evBk = ev => (ev && ev.bk) || [];
+const EXN = { 1: 'الشرقي', 2: 'الشمالي', 3: 'الجنوبي' };
 function routesBlock(box, ev) {
   if (!window.ROUTES) return;
   const fl = S.floors.filter(f => ROUTES.has(f.id)), f = fl.find(x => x.id === rtFloor) || fl[0]; rtFloor = f.id;
-  const hz = evHz(ev), tot = ev ? (ev.total || CLASSES.length) : 0, rep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
+  const hz = evHz(ev), bk = evBk(ev), tot = ev ? (ev.total || CLASSES.length) : 0, rep = ev ? roll.filter(x => ZONES[x.z]).length : 0;
   if (rtSel && (!ZONES[rtSel] || ZONES[rtSel].f.id !== f.id)) rtSel = null;
-  const ds = rtSel && ROUTES.describe(f.id, rtSel, ZONES, hz);
+  const ds = rtSel && ROUTES.describe(f.id, rtSel, ZONES, hz, bk);
+  const gd = ROUTES.guide(f, ZONES, hz, bk);
   const opts = f.z.filter(z => !['cor', 'stair', 'assembly', 'gate'].includes(z.t) && !z.ring && !(f.id === 'G' && z.y >= 520));
-  box.innerHTML = `<div class="rt-head"><div><h2>مسارات الإخلاء إلى نقطة التجمع</h2><p>اتبع لون مسارك إلى أقرب مخرج${hz ? ' — المسارات تتجنّب موقع الخطر' : ''}</p></div>
+  box.innerHTML = `${ev && ev.sc ? `<div class="sc-bar"><span>سيناريو التمرين</span><b>${esc(ev.sc)}</b><div class="sc-m">${hz ? `<em>موقع الخطر: ${esc(zName(hz))}</em>` : ''}${bk.length ? `<em class="cls">مغلق: ${bk.map(k => 'المخرج ' + EXN[k]).join('، ')}</em>` : ''}</div></div>` : ''}<div class="rt-head"><div><h2>مسارات الإخلاء إلى نقطة التجمع</h2><p>اتبع لون مسارك ورقم المخرج في الأسهم${hz ? ' — المسارات تتجنّب موقع الخطر' : ''}${bk.length ? ' والمخارج المغلقة' : ''}</p></div>
     <div class="rt-ctl">${rtBtn(!rtHide, 'rtH')}<select class="inp" id="rtS"${rtHide ? ' disabled' : ''}><option value="">مسار فصلي أو موقعي…</option>${opts.map(z => `<option value="${z.c}" ${z.c === rtSel ? 'selected' : ''}>${esc(z.n)}</option>`).join('')}</select></div></div>
    <div class="ftabs">${fl.map(x => `<button data-rf="${x.id}" class="${x.id === f.id ? 'on' : ''}">${esc(x.n)}${hz && ZONES[hz].f.id === x.id ? '<i style="background:var(--l5)"></i>' : ''}</button>`).join('')}</div>
-   <div class="plan${rtHide ? '' : ' rt-plan'}">${planSVG(f, rtHide ? {} : { routes: { hz, sel: rtSel, count: ev ? `${rep} من ${tot} فصلًا وصل` : '' } })}</div>
+   <div class="plan${rtHide ? '' : ' rt-plan'}">${planSVG(f, rtHide ? {} : { routes: { hz, block: bk, sel: rtSel, count: ev ? `${rep} من ${tot} فصلًا وصل` : '' } })}</div>
    ${rtHide ? '' : ds ? `<div class="rt-steps" style="--c:${ds.c}">${ds.steps.map((t, i) => `<span>${esc(t)}</span>${i < ds.steps.length - 1 ? '<i>←</i>' : ''}`).join('')}</div>`
-        : `<div class="rt-leg">${({ G: [['1', 'المخرج الشرقي'], ['2', 'المخرج الشمالي'], ['3', 'المخرج الجنوبي']], F2: [['s', 'الدرج ثم مخرج الدور الأول']], F3: [['s', 'الدرج ثم مخرج الدور الأول']], S1: [['1', 'مخرج الصالة ثم الملاعب']], S2: [['s', 'بيت الدرج إلى الأسفل']] }[f.id] || []).map(([k, t]) => `<span style="--c:${ROUTES.color[k]}"><b>${k === 's' ? '⇣' : k}</b>${t}</span>`).join('')}<span class="hint">اضغط على أي فصل لإبراز مساره</span></div>`}`;
+        : `<div class="rt-leg">${({ G: [['1', 'المخرج الشرقي'], ['2', 'المخرج الشمالي'], ['3', 'المخرج الجنوبي']], F2: [['s', 'الدرج ثم مخرج الدور الأول']], F3: [['s', 'الدرج ثم مخرج الدور الأول']], S1: [['1', 'مخرج الصالة ثم الملاعب']], S2: [['s', 'بيت الدرج إلى الأسفل']] }[f.id] || []).map(([k, t]) => `<span style="--c:${ROUTES.color[k]}"><b>${k === 's' ? '⇣' : k}</b>${t}</span>`).join('')}<span class="hint">اضغط على أي فصل لإبراز مساره</span></div>`}
+   ${rtHide ? '' : `<details class="rt-guide"${ev ? ' open' : ''}><summary>دليل الاتجاهات · ${esc(f.n)}</summary><div class="rt-gl">${gd.map(g => `<div class="rt-gi" style="--c:${g.c}"><div class="rt-gh"><b>${g.ex.k === 's' ? '⇣' : g.ex.k}</b>${esc(g.ex.n)}${g.ex.k === 's' ? ` <small>ثم المخرج ${EXN[g.ex.to] || ''}</small>` : ''}</div><div class="rt-gz">${g.zs.map(z => `<span class="${z.c === hz ? 'hz' : ''}" data-gz="${z.c}">${esc(z.n)}</span>`).join('')}</div></div>`).join('')}</div></details>`}`;
   $$('[data-rf]', box).forEach(b => b.onclick = () => { rtFloor = b.dataset.rf; rtSel = null; routesBlock(box, ev); });
   $('#rtS', box).onchange = e => { rtSel = e.target.value || null; routesBlock(box, ev); };
   $('#rtH', box).onclick = () => { rtHide = !rtHide; routesBlock(box, ev); };
+  $$('[data-gz]', box).forEach(b => b.onclick = () => { rtSel = b.dataset.gz; routesBlock(box, ev); box.scrollIntoView({ behavior: 'smooth' }); });
   $$('.z', box).forEach(g => g.onclick = () => { const c = g.dataset.z; if (opts.some(z => z.c === c)) { rtSel = rtSel === c ? null : c; routesBlock(box, ev); } });
 }
 function routesSheet() { const s = sheet(`<div class="sh-h"><h3>معاينة مسارات الإخلاء</h3>${xBtn()}</div><div id="rtB"></div>`, s => routesBlock($('#rtB', s), null)); s.classList.add('wide'); }
@@ -504,8 +565,8 @@ function vEvac(V) {
   V.innerHTML = `<div class="card"><h2 style="font-size:20px;font-weight:900">الإخلاء والحصر</h2><p class="mute" style="font-weight:700;margin-top:4px">لا توجد حالة إخلاء الآن. يبدأ الإخلاء الحقيقي عند تأكيد بلاغ باستجابة «إخلاء خارجي»، ويبدأ التمرين من هنا.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${r.close ? '<button class="btn red" id="dr">بدء تمرين إخلاء</button>' : ''}<button class="btn" id="rtP">معاينة مسارات الإخلاء</button></div></div>
   <div class="h"><h2>سجل التمارين والإخلاءات</h2><span class="mute" style="font-weight:700">${done.length}</span></div>
-  ${done.length ? `<div class="card" style="overflow:auto"><table class="tb"><tr><th>التاريخ</th><th>النوع</th><th>المدة</th><th>الفصول</th><th>الحاضرون</th><th>الغائبون</th><th>المفقودون</th></tr>
-  ${done.map(e => `<tr><td>${new Date(e.at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })} · ${clock(e.at)}</td><td>${e.drill ? 'تمرين' : '<b style="color:var(--l5)">حقيقي</b>'}</td><td dir="ltr" style="text-align:right">${mmss(e.dur || 0)}</td><td>${e.reported ?? '—'} / ${e.total ?? '—'}</td><td>${e.present ?? '—'}</td><td>${e.absent ?? '—'}</td><td>${e.missing ? `<b style="color:var(--l5)">${e.missing}</b>` : '0'}</td></tr>`).join('')}</table></div>` : '<div class="card empty">لم يُسجَّل أي تمرين بعد</div>'}`;
+  ${done.length ? `<div class="card" style="overflow:auto"><table class="tb"><tr><th>التاريخ</th><th>النوع</th><th>السيناريو</th><th>المدة</th><th>الفصول</th><th>الحاضرون</th><th>الغائبون</th><th>المفقودون</th></tr>
+  ${done.map(e => `<tr><td>${new Date(e.at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })} · ${clock(e.at)}</td><td>${e.drill ? 'تمرين' : '<b style="color:var(--l5)">حقيقي</b>'}</td><td>${esc(e.sc || (e.drill ? 'عام' : '—'))}</td><td dir="ltr" style="text-align:right">${mmss(e.dur || 0)}</td><td>${e.reported ?? '—'} / ${e.total ?? '—'}</td><td>${e.present ?? '—'}</td><td>${e.absent ?? '—'}</td><td>${e.missing ? `<b style="color:var(--l5)">${e.missing}</b>` : '0'}</td></tr>`).join('')}</table></div>` : '<div class="card empty">لم يُسجَّل أي تمرين بعد</div>'}`;
   $('#dr') && ($('#dr').onclick = startDrill);
   $('#rtP').onclick = routesSheet;
 }
@@ -515,7 +576,8 @@ function evacLoop() {
   if (ev && evacSeen !== ev.id) {
     evacSeen = ev.id; clearInterval(evacTimer);
     const ring = () => { const d = A.play('evac'); return d; };
-    const d = ring(); A.say(H.VOICE.evac, d + 300);
+    const sv = ev.sc ? `${ev.drill ? 'تمرين. ' : 'تنبيه. '}${ev.sc}.${evBk(ev).length ? ' ' + evBk(ev).map(k => 'المخرج ' + EXN[k]).join(' و') + ' مغلق.' : ''} توجّهوا بهدوء عبر المسارات المعروضة إلى نقطة التجمع.` : H.VOICE.evac;
+    const d = ring(); A.say(sv, d + 300);
     evacTimer = setInterval(ring, 20e3);
     if (view !== 'evac' && !isTV()) toast(ev.drill ? 'بدأ تمرين إخلاء' : 'إخلاء — توجهوا لنقطة التجمع', 'var(--l5)', 6000);
   } else if (!ev && evacSeen) {
@@ -798,7 +860,7 @@ function drawNative(box) {
   let s = {}; try { s = JSON.parse(RadarNative.status()); } catch (e) { }
   const row = (ok, t, d, k) => `<div class="row"><div class="lb"><b>${ok ? '✅' : '⚠️'} ${t}</b><small>${d}</small></div>${ok ? '' : `<button class="btn" data-nv="${k}">فتح الإعدادات</button>`}</div>`;
   const vs = (s.voices || []);
-  box.innerHTML = `<p style="font-weight:800;margin-bottom:6px">تطبيق أندرويد ${esc(RadarNative.version())} — الصافرة والقراءة تعملان حتى مع إغلاق التطبيق وقفل الشاشة.</p>
+  box.innerHTML = `${updBanner(1)}<p style="font-weight:800;margin-bottom:6px">تطبيق أندرويد ${esc(RadarNative.version())}${appLatest && vnum(appLatest.v) <= vnum(RadarNative.version()) ? ' · أحدث إصدار ✓' : ''} — الصافرة والقراءة تعملان حتى مع إغلاق التطبيق وقفل الشاشة.</p>
   ${row(s.notif, 'الإشعارات', 'ضرورية لوصول التنبيهات', 'notif')}
   ${row(s.fsi, 'شاشة الإنذار الكاملة', 'تظهر فوق قفل الشاشة كمنبّه الساعة', 'fsi')}
   ${row(s.dnd, 'تجاوز «عدم الإزعاج»', 'ليُسمع الإنذار الحرج والجوال في وضع عدم الإزعاج', 'dnd')}
@@ -858,7 +920,7 @@ function tvRender() {
   const clsG = () => `<div class="card"><div class="cls-g">${CLASSES.map(z => { const x = roll.find(r => r.z === z.c); return `<div class="cl ${x ? (x.m ? 'miss' : 'ok') : ''}"><b>${esc(z.n)}</b><small>${x ? `${x.n} من ${z.cap || '—'}${x.m ? ` · ${x.m} مفقود` : ''}` : 'بانتظار'}</small></div>`; }).join('')}</div></div>`;
   const planBox = () => `<div class="tv-pl"><div class="ftabs-w"><div class="ftabs">${S.floors.map((x, i) => { const l = Math.max(0, ...x.z.map(z => zoneLevel(z.c))); return `<button data-tf="${i}" class="${i === tvFloor ? 'on' : ''}" style="--c:${l ? H.L[l].c : 'transparent'}">${l ? '<i></i>' : ''}${esc(x.n)}</button>`; }).join('')}</div>
     ${ev ? `<span class="rt-tg on fixed">${ni('route', 20)}<span>المسارات · إخلاء</span></span>` : rtBtn(tvRt, 'tvRt')}</div>
-    <div class="plan${rt ? ' rt-plan' : ''}">${planSVG(f, rt ? { routes: { hz, count: ev ? `${rep} من ${ev.total || CLASSES.length} فصلًا وصل` : '' } } : {})}</div></div>`;
+    <div class="plan${rt ? ' rt-plan' : ''}">${planSVG(f, rt ? { routes: { hz, block: evBk(ev), count: ev ? `${rep} من ${ev.total || CLASSES.length} فصلًا وصل` : '' } } : {})}</div></div>`;
   if (mode === 'radar') {
     B.innerHTML = `<div class="tvR"><div class="tvR-rad" style="--c:${L.c}">${radarSVG(1)}</div>
       <div class="tvR-side"><div class="tvk">مستوى الخطر</div><div class="tvn" style="color:${L.c}">${L.n}</div><div class="tvs">${th.n ? th.n + ' بلاغ قائم' : L.s}</div>${counts()}${feed(3)}${em()}</div></div>`;

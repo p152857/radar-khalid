@@ -187,8 +187,9 @@ window.STORE = (() => {
       notify('acked', aid);
     },
     /* ---- الإخلاء والحصر ---- */
-    async startEvac({ alertId = '', drill = false, total }) {
+    async startEvac({ alertId = '', drill = false, total, sc = '', hz = '', bk = [] }) {
       const rec = { alertId, drill, total, st: 'active', at: Date.now(), by: user.uid, byName: user.name || '' };
+      if (sc) Object.assign(rec, { sc: String(sc).slice(0, 80), hz: String(hz || '').slice(0, 12), bk: (bk || []).map(Number).filter(n => n >= 1 && n <= 9).slice(0, 5) });
       if (demo) { const d = D.data(); const k = id(); d.evac[k] = rec; D.put(d); return k; }
       const r = await fb.F.addDoc(col('evac'), rec); notify('evac', r.id); return r.id;
     },

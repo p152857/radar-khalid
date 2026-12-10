@@ -157,7 +157,7 @@ service cloud.firestore {
     match /evac/{id} {
       allow read: if canUse();
       allow create: if isCloser()
-        && request.resource.data.keys().hasOnly(['alertId','drill','total','st','at','by','byName'])
+        && request.resource.data.keys().hasOnly(['alertId','drill','total','st','at','by','byName','sc','hz','bk'])
         && request.resource.data.st == 'active' && request.resource.data.by == request.auth.uid;
       allow update: if isCloser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st','end','dur','reported','present','absent','missing','closedBy']);
