@@ -475,3 +475,4 @@ svg.evm .z.t-assembly rect{fill:#0f3a26;stroke:#30A46C;stroke-opacity:1}
 .upd-i{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--acc);color:#042a2a;font-size:24px;font-weight:900;flex:none}
 .upd-t{flex:1;min-width:200px}.upd-t b{display:block;font-weight:900}.upd-t small{color:#bfe9e7;font-weight:700;line-height:1.7}
 .upd-a{display:flex;gap:8px}
+.rt{pointer-events:none}
