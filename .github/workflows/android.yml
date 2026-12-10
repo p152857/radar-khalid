@@ -15,14 +15,15 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - name: مفتاح التوقيع (اختياري)
+      - name: مفتاح التوقيع الثابت (إلزامي حتى تعمل التحديثات فوق النسخة المثبتة)
         env: { KS: '${{ secrets.KEYSTORE_B64 }}' }
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > $RUNNER_TEMP/radar.jks; echo "KEYSTORE_FILE=$RUNNER_TEMP/radar.jks" >> $GITHUB_ENV; fi
+          if [ -z "$KS" ]; then echo "::error::أضف السر KEYSTORE_B64 في إعدادات المستودع — بدونه يتغير توقيع التطبيق ويفشل التحديث"; exit 1; fi
+          echo "$KS" | base64 -d > $RUNNER_TEMP/radar.jks; echo "KEYSTORE_FILE=$RUNNER_TEMP/radar.jks" >> $GITHUB_ENV
       - name: بناء التطبيق
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'radar-khalid-ks' }}
         run: gradle -p android assembleRelease --no-daemon --stacktrace
       - name: نشر الإصدار
         env: { GH_TOKEN: '${{ github.token }}' }
