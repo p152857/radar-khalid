@@ -54,7 +54,7 @@ class RadarApp : Application() {
 }
 
 object Config {
-    const val SITE = "https://p152857.github.io/radar-khalid/"
+    const val SITE = "https://radar.alhassanm.sa/"
     const val API_KEY = "AIzaSyD-HgwOsIbA3k13CklQWnWHqkOYYNhqRYU"
     const val APP_ID = "1:347953718560:android:1d02ab2d750e4fd45de345"
     const val PROJECT_ID = "radar-khalid"
