@@ -76,7 +76,9 @@ async function telegram(env, text) {
 export default {
   async fetch(req, env0) {
     const env = { PROJECT: 'radar-khalid', ORIGIN: 'https://p152857.github.io', ...env0 };
-    const cors = { 'access-control-allow-origin': env.ORIGIN || '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+    /* المنصة تعمل من GitHub ومن نطاق صاحب المبادرة: نسمح للأصلين */
+    const ALLOW = ['https://p152857.github.io', 'https://radar.alhassanm.sa', env.ORIGIN].filter(Boolean), og = req.headers.get('origin') || '';
+    const cors = { 'access-control-allow-origin': ALLOW.includes(og) ? og : ALLOW[0], 'vary': 'origin', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (req.method !== 'POST') return new Response('رادار المخاطر · خادم الإشعارات يعمل', { headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' } });
     try {

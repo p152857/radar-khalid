@@ -37,7 +37,8 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
-                if (u.host == "p152857.github.io") return false
+                // المنصة على GitHub أو على نطاق صاحب المبادرة: تبقى داخل التطبيق
+                if (u.host == "p152857.github.io" || u.host == "alhassanm.sa" || (u.host ?: "").endsWith(".alhassanm.sa")) return false
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) { }
                 return true
             }
